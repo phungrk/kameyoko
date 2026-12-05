@@ -1,0 +1,1223 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chưởng Mực</title>
+<meta name="description" content="Chưởng Mực: game đối kháng hai người. Vẽ chưởng và nét né trong bí mật theo ngũ hành, hết giờ là xuất chiêu.">
+<meta property="og:title" content="Chưởng Mực">
+<meta property="og:description" content="Vẽ chưởng trong bí mật, hết giờ là xuất chiêu. Game đối kháng hai người theo ngũ hành.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2314122b'/%3E%3Ccircle cx='32' cy='32' r='15' fill='none' stroke='%23ff5a3c' stroke-width='7' stroke-dasharray='70 24' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;800;900&family=Bungee&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* Bố cục: một cột — thanh trên, sàn đấu (canvas rộng), bên dưới là khu thao tác (sảnh / giấy vẽ / kết quả). Một thế giới đêm trăng, không đổi theme. */
+  color-scheme: dark;
+  --night:#14122b;
+  --deep:#0c0b1a;
+  --panel:#1e1b3d;
+  --line:#35305f;
+  --paper:#efe6d2;
+  --paper-line:#d6c8a8;
+  --red:#ff5a3c;      /* người bên trái */
+  --jade:#2fd3a6;     /* người bên phải */
+  --gold:#f5c451;     /* đồng hồ, điểm nhấn */
+  --text:#f3eee2;
+  --muted:#a9a3c6;
+  --display:"Bungee","Be Vietnam Pro",system-ui,sans-serif;
+  --body:"Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;min-height:100%}
+body{background:var(--deep);color:var(--text);font-family:var(--body);font-size:16px;line-height:1.45}
+button,input{font:inherit;color:inherit}
+.app{max-width:980px;margin:0 auto;padding:12px 16px 28px;display:flex;flex-direction:column;gap:12px}
+
+.bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.brand{font-family:var(--display);font-size:22px;letter-spacing:.5px;line-height:1}
+.brand b{color:var(--red);font-weight:400}
+.bar .sp{flex:1}
+.chip{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:4px 6px 4px 14px;font-size:14px}
+.chip code{font-family:var(--display);font-size:18px;color:var(--gold);letter-spacing:3px}
+.ghost{background:transparent;border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px;cursor:pointer}
+.ghost:hover{border-color:var(--muted)}
+
+.stage{position:relative;background:var(--night);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.hud{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;padding:10px 12px 6px}
+.side{display:flex;flex-direction:column;gap:5px;min-width:0}
+.side.r{align-items:flex-end;text-align:right}
+.who{display:flex;gap:6px;align-items:baseline;font-weight:800;font-size:15px;min-width:0;max-width:100%}
+.who span.n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.who .me{font-size:11px;font-weight:600;color:var(--deep);background:var(--gold);border-radius:4px;padding:0 5px;flex:none}
+.hp{width:100%;height:14px;background:#0008;border:1px solid var(--line);border-radius:4px;overflow:hidden;display:flex}
+.side.r .hp{justify-content:flex-end}
+.hp i{display:block;height:100%;width:100%;transition:width .5s cubic-bezier(.2,.8,.2,1)}
+.side.l .hp i{background:linear-gradient(90deg,#c7331a,var(--red))}
+.side.r .hp i{background:linear-gradient(270deg,#0d8f6f,var(--jade))}
+.hpn{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.mid{text-align:center;min-width:84px}
+.mid .lab{font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted)}
+.clock{font-family:var(--display);font-size:34px;line-height:1;color:var(--gold);font-variant-numeric:tabular-nums}
+.clock.hot{color:var(--red);animation:pulse .5s infinite alternate}
+.mid .lab{white-space:nowrap}
+.score{font-weight:800;font-size:13px;font-variant-numeric:tabular-nums;min-height:1.3em}
+@keyframes pulse{to{transform:scale(1.12)}}
+#arena{display:block;width:100%;aspect-ratio:1000/440}
+.stage.drawing #arena{aspect-ratio:2/1;touch-action:none;cursor:crosshair}
+@media (max-width:720px){.stage.drawing #arena{aspect-ratio:1/1}}
+.banner{position:absolute;left:0;right:0;top:52%;transform:translateY(-50%);text-align:center;font-family:var(--display);font-size:clamp(30px,8vw,68px);color:var(--text);text-shadow:0 4px 0 #000a,0 0 30px #000;pointer-events:none;opacity:0}
+.banner.on{animation:pop var(--dur,1100ms) both}
+@keyframes pop{0%{opacity:0;transform:translateY(-50%) scale(.6)}15%{opacity:1;transform:translateY(-50%) scale(1.06)}25%{transform:translateY(-50%) scale(1)}85%{opacity:1}100%{opacity:0}}
+
+.dock{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.view[hidden]{display:none}
+h2{font-size:20px;margin:0 0 4px;font-weight:900;text-wrap:balance}
+p{margin:0}
+.muted{color:var(--muted)}
+.small{font-size:14px}
+.cols{display:grid;grid-template-columns:1.1fr 1fr;gap:24px}
+.stack{display:flex;flex-direction:column;gap:12px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+input[type=text]{background:var(--deep);border:1px solid var(--line);border-radius:8px;padding:10px 12px;color:var(--text);min-width:0}
+input[type=text]:focus-visible,button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+#code{font-family:var(--display);letter-spacing:4px;text-transform:uppercase;width:120px;text-align:center}
+.btn{background:var(--red);color:#1a0b06;border:0;border-radius:8px;padding:11px 18px;font-weight:800;cursor:pointer}
+.btn:hover{filter:brightness(1.08)}
+.btn.alt{background:var(--paper);color:#241c10}
+.btn.line{background:transparent;color:var(--text);border:1px solid var(--line)}
+.btn:disabled{opacity:.45;cursor:not-allowed;filter:none}
+.rules{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.rules li{display:grid;grid-template-columns:104px 1fr;gap:10px;font-size:14px;align-items:baseline}
+.rules b{font-size:13px;color:var(--gold);font-weight:800}
+.note{font-size:14px;color:var(--gold);min-height:1.4em}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{background:transparent;border:0;padding:9px 16px;cursor:pointer;font-weight:800;font-variant-numeric:tabular-nums}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--gold);color:#221a05}
+.seg button:disabled{cursor:default}
+.bigcode{font-family:var(--display);font-size:44px;letter-spacing:8px;color:var(--gold);line-height:1}
+
+.drawgrid{display:grid;grid-template-columns:1fr;gap:20px;align-items:start}
+.padwrap{position:relative}
+#pad{display:block;width:100%;aspect-ratio:1;border-radius:10px;touch-action:none;cursor:crosshair;background:var(--paper)}
+.padwrap.locked #pad{filter:saturate(.6) brightness(.8);cursor:default}
+.padmsg{position:absolute;inset:auto 0 10px 0;text-align:center;font-weight:800;color:#3b2d18;font-size:14px;pointer-events:none}
+.meter{height:14px;background:var(--deep);border:1px solid var(--line);border-radius:999px;overflow:hidden;display:flex}
+.meter i{display:block;height:100%;width:0}
+.meter .c{background:var(--red)}
+.meter.r .c{background:var(--jade)}
+.meter .e{background:var(--gold)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;font-variant-numeric:tabular-nums}
+.legend b{font-weight:800}
+.legend .sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.stats{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:8px}
+.stat{background:var(--deep);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.stat .k{font-size:11px;color:var(--muted);letter-spacing:.5px}
+.stat .v{font-family:var(--display);font-size:22px;line-height:1.1;font-variant-numeric:tabular-nums}
+.stat.f .v{color:var(--gold)}
+.stat .v.el{font-family:var(--body);font-weight:900;font-size:20px}
+.elhint{font-size:14px;min-height:1.4em}
+.btn.line[aria-pressed=true]{background:var(--gold);color:#221a05;border-color:var(--gold)}
+.hpn b{color:var(--text);font-weight:800}
+
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.card{background:var(--deep);border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;grid-template-columns:76px 1fr;gap:12px;align-items:center}
+.card.l{border-top:3px solid var(--red)}
+.card.r{border-top:3px solid var(--jade)}
+.card canvas{width:76px;height:76px;background:var(--paper);border-radius:6px;display:block}
+.card .nm{font-weight:800;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card dl{margin:4px 0 0;display:grid;grid-template-columns:auto 1fr;gap:1px 10px;font-size:13px}
+.card dt{color:var(--muted)}
+.card dd{margin:0;font-weight:800;font-variant-numeric:tabular-nums}
+.outcome{font-size:18px;font-weight:800;min-height:1.5em;text-wrap:balance}
+
+@media (max-width:720px){
+  .cols,.drawgrid{grid-template-columns:1fr}
+  .drawgrid .padwrap{max-width:360px;margin:0 auto;width:100%}
+  .clock{font-size:26px}
+  .mid{min-width:64px}
+  .cards{grid-template-columns:1fr}
+  .dock{padding:14px}
+}
+@media (prefers-reduced-motion:reduce){
+  .clock.hot{animation:none}
+  .banner.on{animation-timing-function:step-end}
+  .hp i{transition:none}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="bar">
+    <div class="brand">Chưởng <b>Mực</b></div>
+    <div class="sp"></div>
+    <div class="chip" id="roomchip" hidden>
+      <span>Phòng</span><code id="chipcode"></code>
+      <button class="ghost" id="copycode" type="button">Chép mã</button>
+    </div>
+    <button class="ghost" id="leave" type="button" hidden>Rời phòng</button>
+  </header>
+
+  <section class="stage" aria-label="Sàn đấu">
+    <div class="hud">
+      <div class="side l">
+        <div class="who"><span class="n" id="nameL">Bên trái</span><span class="me" id="meL" hidden>bạn</span></div>
+        <div class="hp"><i id="hpL"></i></div>
+        <div class="hpn"><b id="hpnL">100</b> máu · <span id="potL"></span></div>
+      </div>
+      <div class="mid">
+        <div class="lab" id="lab">Song đấu</div>
+        <div class="clock" id="clock">VS</div>
+        <div class="score" id="score"></div>
+      </div>
+      <div class="side r">
+        <div class="who"><span class="me" id="meR" hidden>bạn</span><span class="n" id="nameR">Bên phải</span></div>
+        <div class="hp"><i id="hpR"></i></div>
+        <div class="hpn"><span id="potR"></span> · <b id="hpnR">100</b> máu</div>
+      </div>
+    </div>
+    <canvas id="arena"></canvas>
+    <div class="banner" id="banner" aria-live="polite"></div>
+  </section>
+
+  <section class="dock">
+    <!-- Sảnh chính -->
+    <div class="view" id="v-home">
+      <div class="cols">
+        <div class="stack">
+          <div>
+            <h2>Vẽ chưởng trong bí mật, hết giờ là xuất chiêu</h2>
+            <p class="muted small">Hai người, hai màn hình. Không ai thấy người kia vẽ hành nào, dùng bao nhiêu mực, cho tới khi đồng hồ về 0.</p>
+          </div>
+          <label class="f" for="nick">Tên của bạn
+            <input type="text" id="nick" maxlength="14" autocomplete="off" placeholder="Ví dụ: Capu">
+          </label>
+          <div class="row">
+            <button class="btn" id="create" type="button">Tạo phòng</button>
+            <span class="muted small">hoặc nhập mã</span>
+            <input type="text" id="code" maxlength="4" autocomplete="off" aria-label="Mã phòng" placeholder="MÃ">
+            <button class="btn alt" id="join" type="button">Vào phòng</button>
+          </div>
+          <div class="row">
+            <button class="btn line" id="practice" type="button">Luyện tập với máy</button>
+          </div>
+          <p class="note" id="homenote" role="status"></p>
+        </div>
+        <ul class="rules">
+          <li><b>Năm hành</b><span>Hình vẽ quyết định hành. Kim: dẹt ngang. Mộc: dựng đứng. Thủy: vòng rỗng. Hỏa: từ 4 nét rời. Thổ: khối tô đặc.</span></li>
+          <li><b>Khắc ×2, sinh ×1,3</b><span>Khắc: Kim → Mộc → Thổ → Thủy → Hỏa → Kim. Sinh: Mộc → Hỏa → Thổ → Kim → Thủy → Mộc, hành được sinh mạnh lên.</span></li>
+          <li><b>Ba tầng</b><span>Khung vẽ chia ba tầng Thượng, Trung, Hạ. Lực ở mỗi tầng bằng lượng mực vẽ trong tầng đó, nhân hệ số hành.</span></li>
+          <li><b>Va chạm</b><span>Từng tầng đấu riêng: lực lớn trừ lực nhỏ, phần dư bay tiếp và trừ máu đối thủ đúng bằng phần dư. Cả hai có thể cùng mất máu.</span></li>
+          <li><b>Thể lực</b><span>Mỗi hiệp có 3,5 thể lực, dùng chung cho chưởng và né. Dồn hết cho chưởng thì không còn gì để né.</span></li>
+          <li><b>Né</b><span>Lượt 2 (3 giây), kéo một nét: lên là nhảy, xuống là cúi, kéo càng dài né càng nhiều tầng. Mỗi tầng tốn khoảng 1 thể lực. Kéo ngang là lách, tránh riêng tầng Trung.</span></li>
+          <li><b>Loạt 10 trận</b><span>Mỗi trận 100 máu, tối đa 12 hiệp. 80 mực dùng chung cho cả loạt, không hồi. Dốc bình một lần mỗi trận: lực ×2, mực ×2.</span></li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- Phòng chờ -->
+    <div class="view" id="v-lobby" hidden>
+      <div class="cols">
+        <div class="stack">
+          <div>
+            <p class="muted small" id="lobbylabel">Mã phòng, gửi cho người chơi còn lại</p>
+            <div class="bigcode" id="bigcode">----</div>
+          </div>
+          <p id="lobbystatus" role="status"></p>
+          <div class="stack" id="hostctl">
+            <div class="row">
+              <span class="small muted">Thời gian vẽ chưởng mỗi hiệp</span>
+              <div class="seg" id="seg" role="group" aria-label="Thời gian vẽ">
+                <button type="button" data-t="3">3s</button>
+                <button type="button" data-t="5">5s</button>
+                <button type="button" data-t="10">10s</button>
+              </div>
+            </div>
+            <div class="row"><button class="btn" id="start" type="button" disabled>Bắt đầu loạt 10 trận</button></div>
+          </div>
+        </div>
+        <ul class="rules">
+          <li><b>Ba tầng</b><span>Thượng, Trung, Hạ đấu riêng. Lực mỗi tầng bằng mực vẽ trong tầng đó; phần dư trừ máu đối thủ.</span></li>
+          <li><b>Né</b><span>Kéo lên để nhảy (tránh từ tầng Hạ lên), kéo xuống để cúi (tránh từ tầng Thượng xuống), kéo ngang để lách tầng Trung. Mỗi tầng tốn khoảng 1 thể lực.</span></li>
+          <li><b>Thể lực</b><span>Mỗi hiệp 3,5 thể lực cho cả chưởng lẫn né. Cả loạt 10 trận chỉ có 80 mực.</span></li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- Vẽ chưởng -->
+    <div class="view" id="v-draw" hidden>
+      <div class="drawgrid">
+        <div id="padwrap" class="locked" hidden></div>
+        <div class="stack">
+          <div>
+            <h2 id="drawtitle">Chuẩn bị</h2>
+            <p class="muted small" id="drawhint">Vẽ thẳng lên sàn đấu, vào khung sáng trước mặt nhân vật của bạn. Đối thủ không thấy nét vẽ của bạn.</p>
+            <p class="note" id="padmsg" role="status"></p>
+          </div>
+          <div>
+            <div class="row" style="justify-content:space-between"><span class="small muted">Thể lực hiệp này = chưởng + né</span><span class="small" id="inkpct">3.5</span></div>
+            <div class="meter" id="stbar"><i class="c" id="stC"></i><i class="e" id="stE"></i></div>
+            <div class="legend" style="margin-top:6px"><span><span class="sw" id="swC"></span>Chưởng <b id="stCn">0.0</b></span><span><span class="sw" style="background:var(--gold)"></span>Né <b id="stEn">0.0</b></span><span><span class="sw" style="background:var(--deep);border:1px solid var(--line)"></span>Còn <b id="stRn">3.5</b></span></div>
+          </div>
+          <div class="stats">
+            <div class="stat"><div class="k">Hành</div><div class="v el" id="sE">–</div></div>
+            <div class="stat f"><div class="k">Tổng lực</div><div class="v" id="sP">0</div></div>
+            <div class="stat"><div class="k">Bình còn</div><div class="v" id="sPot">80.0</div></div>
+          </div>
+          <p class="elhint muted" id="elhint">Vẽ để chọn hành.</p>
+          <p class="elhint muted" id="evhint">Né: vẽ ở lượt 2.</p>
+          <div class="row">
+            <button class="btn line" id="evmode" type="button" aria-pressed="false" hidden>Vẽ né</button>
+            <button class="btn line" id="boost" type="button" aria-pressed="false">Dốc bình</button>
+            <button class="btn line" id="clear" type="button">Xóa, vẽ lại</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Giao đấu / kết quả hiệp -->
+    <div class="view" id="v-fight" hidden>
+      <div class="stack">
+        <p class="outcome" id="outcome" role="status">Giao đấu</p>
+        <div class="cards">
+          <div class="card l"><canvas id="thL" width="152" height="152"></canvas><div><div class="nm" id="cnL"></div><dl><dt>Hành</dt><dd id="cEL">–</dd><dt>Hệ số</dt><dd id="cPL">–</dd><dt>Lực 3 tầng</dt><dd id="cFL">–</dd><dt>Né</dt><dd id="cNL">–</dd></dl></div></div>
+          <div class="card r"><canvas id="thR" width="152" height="152"></canvas><div><div class="nm" id="cnR"></div><dl><dt>Hành</dt><dd id="cER">–</dd><dt>Hệ số</dt><dd id="cPR">–</dd><dt>Lực 3 tầng</dt><dd id="cFR">–</dd><dt>Né</dt><dd id="cNR">–</dd></dl></div></div>
+        </div>
+        <div class="row" id="overctl" hidden>
+          <button class="btn" id="again" type="button">Đấu lại</button>
+          <button class="btn line" id="tolobby" type="button">Về phòng chờ</button>
+          <span class="muted small" id="overwait"></span>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>window.CM_STANDALONE = true;</script>
+<script src="peerjs.min.js"></script>
+<script>
+"use strict";
+/*LOGIC-START*/
+const GRID = 12;               // lưới 12×12 để xét hình đặc hay rỗng
+const ROUND_INK = 3.5 * 255;   // mực tối đa mỗi hiệp (đơn vị 0..255 = một cạnh giấy)
+const SERIES = 10;              // một loạt đấu gồm 10 trận
+const LIFE_INK = 80 * 255;     // bình mực dùng chung cho cả loạt 10 trận
+const DOT_COST = 21;           // mực cho mỗi lần đặt bút (một ô)
+const MIN_STEP = 3, MAX_PTS = 300, HP_MAX = 100;
+const DMG_K = 1;                // mỗi điểm lực dư trúng người trừ 1 máu
+const TIER = [0, 85, 170, 256], TIER_N = ["Thượng", "Trung", "Hạ"];   // ba tầng theo chiều cao (0 = đầu, 255 = chân)
+const EV_LV = [85, 170, 245];   // kéo dài tới đâu thì né được 1, 2, 3 tầng
+const EV_COST = 3;              // nét né tốn thể lực gấp 3 nét chưởng: mỗi tầng khoảng 1 thể lực
+function evNeed(lv){ return DOT_COST + EV_COST * EV_LV[lv - 1]; }
+const KHAC_K = 2, SINH_K = 1.3, BOOST_K = 2;
+const EV_MIN = 12, EV_PTS = 40, MAX_ROUNDS = 12;
+const EV_TIME = 3;             // lượt né luôn dài 3 giây
+const KHAC = { kim: "moc", moc: "tho", tho: "thuy", thuy: "hoa", hoa: "kim" };   // a khắc KHAC[a]
+const SINH = { moc: "hoa", hoa: "tho", tho: "kim", kim: "thuy", thuy: "moc" };   // a sinh SINH[a]
+
+function hx(n){ return (n < 16 ? "0" : "") + n.toString(16); }
+function encode(strokes){ return strokes.filter(s => s.length).map(s => s.map(p => hx(p[0]) + hx(p[1])).join("")).join("."); }
+function decode(str){
+  if (typeof str !== "string" || str.length > 2600 || !/^[0-9a-f.]*$/.test(str)) return [];
+  const out = []; let n = 0;
+  for (const ch of str.split(".")){
+    if (!ch.length || ch.length % 4) continue;
+    const s = [];
+    for (let i = 0; i < ch.length && n < MAX_PTS + 20; i += 4, n++)
+      s.push([parseInt(ch.substr(i, 2), 16), parseInt(ch.substr(i + 2, 2), 16)]);
+    if (s.length) out.push(s);
+  }
+  return out;
+}
+// Chỉ số của một chưởng, tính từ toạ độ đã lượng tử hoá nên hai máy ra cùng kết quả.
+function statsOf(strokes){
+  let ink = 0, minx = 255, miny = 255, maxx = 0, maxy = 0, n = 0, ns = 0;
+  const tp = [0, 0, 0], tier = y => y < TIER[1] ? 0 : y < TIER[2] ? 1 : 2;   // mực theo tầng
+  const cells = new Set();
+  const ci = v => Math.min(GRID - 1, Math.floor(v * GRID / 256));
+  const cell = (x, y) => cells.add(ci(x) * GRID + ci(y));
+  for (const s of strokes){
+    if (!s.length) continue;
+    ns++; ink += DOT_COST; tp[tier(s[0][1])] += DOT_COST;
+    for (let i = 0; i < s.length; i++){
+      const x = s[i][0], y = s[i][1]; n++;
+      if (x < minx) minx = x; if (x > maxx) maxx = x; if (y < miny) miny = y; if (y > maxy) maxy = y;
+      cell(x, y);
+      if (i){
+        const px = s[i - 1][0], py = s[i - 1][1];
+        const d = Math.sqrt((x - px) * (x - px) + (y - py) * (y - py));
+        ink += d;
+        const steps = Math.ceil(d / 6);
+        for (let j = 1; j < steps; j++) cell(px + (x - px) * j / steps, py + (y - py) * j / steps);
+        for (let j = 0; j < steps; j++) tp[tier(py + (y - py) * (j + .5) / steps)] += d / steps;
+      }
+    }
+  }
+  if (!n) return null;
+  const w = maxx - minx, h = maxy - miny;
+  const boxCells = (ci(maxx) - ci(minx) + 1) * (ci(maxy) - ci(miny) + 1);
+  let el;
+  if (ns >= 4) el = "hoa";
+  else if (w > 20 && w >= 2 * h) el = "kim";
+  else if (h > 20 && h >= 2 * w) el = "moc";
+  else el = cells.size / boxCells >= 0.5 ? "tho" : "thuy";
+  const size = Math.max(0.08, Math.max(w, h) / 255);
+  return { el, tp, tpow: tp.map(v => Math.round(v * GRID / 255 * 10) / 10), y0: miny, y1: maxy, power: Math.max(1, Math.round(ink * GRID / 255)), ink, size, speed: Math.round((2 - size) * 100) / 100, cells: [...cells], cx: (minx + maxx) / 2, cy: (miny + maxy) / 2 };
+}
+function multOf(a, b){ return KHAC[a] === b ? KHAC_K : SINH[b] === a ? SINH_K : 1; }
+// Nét né. Kéo lên là nhảy: tránh tầng Hạ, cao hơn thì thêm Trung, rồi Thượng. Kéo xuống là cúi: tránh Thượng,
+// thấp hơn thì thêm Trung, rồi Hạ. Kéo ngang là lách: tránh riêng tầng Trung. Hướng kéo xa nhất quyết định kiểu né.
+// ink là thể lực nét né tiêu tốn. Trả null nếu không vẽ.
+function evadeOf(strokes){
+  const s = strokes && strokes[0]; if (!s || !s.length) return null;
+  let len = 0, up = 0, down = 0, side = 0, iu = 0, id = 0, is = 0; const x0 = s[0][0], y0 = s[0][1];
+  for (let i = 1; i < s.length; i++){
+    len += Math.sqrt((s[i][0] - s[i - 1][0]) ** 2 + (s[i][1] - s[i - 1][1]) ** 2);
+    if (y0 - s[i][1] > up){ up = y0 - s[i][1]; iu = i; }
+    if (s[i][1] - y0 > down){ down = s[i][1] - y0; id = i; }
+    if (Math.abs(s[i][0] - x0) > side){ side = Math.abs(s[i][0] - x0); is = i; }
+  }
+  const ink = DOT_COST + EV_COST * len, m = Math.max(up, down, side), lv = m >= EV_LV[2] ? 3 : m >= EV_LV[1] ? 2 : m >= EV_LV[0] ? 1 : 0;
+  const out = { type: "", lv, tiers: [false, false, false], ink, apex: 0, up, down };
+  if (!lv) return out;
+  if (up === m){ out.type = "J"; out.apex = iu; out.tiers = [lv >= 3, lv >= 2, true]; }
+  else if (down === m){ out.type = "D"; out.apex = id; out.tiers = [true, lv >= 2, lv >= 3]; }
+  else { out.type = "S"; out.apex = is; out.lv = 1; out.tiers = [false, true, false]; }
+  return out;
+}
+// a = chưởng bên trái, b = bên phải (null nếu không vẽ); ba, bb = có Dốc bình; eL, eR = nét né của mỗi bên.
+// Mỗi tầng đấu riêng: lực lớn trừ lực nhỏ, phần dư trúng người thì trừ máu, trừ khi người đó né đúng tầng.
+function resolve(a, b, ba, bb, eL, eR){
+  const mL = a && b ? multOf(a.el, b.el) : 1, mR = a && b ? multOf(b.el, a.el) : 1, r1 = v => Math.round(v * 10) / 10;
+  const out = { tiers: [], dmgL: 0, dmgR: 0, mL, mR, any: !!(a || b) };
+  let sumL = 0, sumR = 0;
+  for (let i = 0; i < 3; i++){
+    const fL = a ? r1(a.tpow[i] * mL * (ba ? BOOST_K : 1)) : 0, fR = b ? r1(b.tpow[i] * mR * (bb ? BOOST_K : 1)) : 0, rem = r1(Math.abs(fL - fR));
+    const win = rem < 1 ? (fL || fR ? "T" : "-") : fL > fR ? "L" : "R";
+    const dodged = win === "L" ? !!(eR && eR.tiers[i]) : win === "R" ? !!(eL && eL.tiers[i]) : false;
+    if (win === "L" && !dodged) sumR += rem; else if (win === "R" && !dodged) sumL += rem;
+    out.tiers.push({ fL, fR, rem, win, dodged });
+  }
+  out.dmgL = Math.round(DMG_K * sumL); out.dmgR = Math.round(DMG_K * sumR);
+  return out;
+}
+/*LOGIC-END*/
+
+const $ = id => document.getElementById(id);
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const COL = { L: "#ff5a3c", R: "#2fd3a6", Li: "#c7331a", Ri: "#0d8f6f" };
+const EL = { kim: { n: "Kim", c: "#e6e9f5" }, moc: { n: "Mộc", c: "#63d471" }, thuy: { n: "Thủy", c: "#4fa8ff" }, hoa: { n: "Hỏa", c: "#ff7a3c" }, tho: { n: "Thổ", c: "#e0a84a" } };
+const fmtInk = q => (Math.max(0, q) / 255).toFixed(1);
+
+/* ---------- Sàn đấu ---------- */
+const A = { W: 1000, H: 440, GY: 362, XL: 120, XR: 880, X0L: 245, X0R: 755, PY: 245, CAST: 0.6, BASEV: 240, BH: 150, PROJ: 150 / 255 };
+const arena = $("arena"), ctx = arena.getContext("2d");
+let bg = null, drawView = false;
+const ZONE = 150;   // khung vẽ: vuông, cao bằng thân người, nằm trước mặt nhân vật
+function zoneX(){ return mySide() === "L" ? A.X0L - ZONE / 2 : A.X0R - ZONE / 2; }
+// Phần sàn đấu đang hiển thị: toàn cảnh khi giao đấu, phóng to vào nhân vật của mình khi vẽ.
+function viewNow(){
+  if (!drawView) return { x: 0, y: 0, w: A.W, h: A.H };
+  const h = 250, w = h * arena.width / arena.height, c = mySide() === "L" ? 203 : A.W - 203;
+  return { x: Math.max(0, Math.min(A.W - w, c - w / 2)), y: A.GY + 42 - h, w, h };
+}
+const scene = { phase: "idle", poses: { L: "idle", R: "idle" }, fight: null, parts: [], floats: [], shake: 0 };
+
+function rnd(seed){ let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
+function buildBg(){
+  bg = document.createElement("canvas"); bg.width = A.W; bg.height = A.H;
+  const c = bg.getContext("2d");
+  const sky = c.createLinearGradient(0, 0, 0, A.GY);
+  sky.addColorStop(0, "#0d0c22"); sky.addColorStop(.6, "#231c4a"); sky.addColorStop(1, "#4a2a55");
+  c.fillStyle = sky; c.fillRect(0, 0, A.W, A.H);
+  const r = rnd(7);
+  c.fillStyle = "#fff";
+  for (let i = 0; i < 70; i++){ c.globalAlpha = .2 + r() * .6; c.fillRect(r() * A.W, r() * 230, 1.6, 1.6); }
+  c.globalAlpha = 1;
+  const moon = c.createRadialGradient(500, 120, 10, 500, 120, 190);
+  moon.addColorStop(0, "#fff3cf"); moon.addColorStop(.3, "#f5c45166"); moon.addColorStop(1, "#f5c45100");
+  c.fillStyle = moon; c.fillRect(250, -80, 500, 400);
+  c.fillStyle = "#f8ecc8"; c.beginPath(); c.arc(500, 120, 58, 0, 7); c.fill();
+  const ridge = (base, amp, col, seed) => {
+    const q = rnd(seed); c.fillStyle = col; c.beginPath(); c.moveTo(0, A.GY);
+    for (let x = 0; x <= A.W; x += 40) c.lineTo(x, base - q() * amp - Math.sin(x / 130 + seed) * amp * .4);
+    c.lineTo(A.W, A.GY); c.fill();
+  };
+  ridge(270, 80, "#1c1740", 3); ridge(310, 50, "#15112f", 11);
+  const mist = c.createLinearGradient(0, 290, 0, A.GY);
+  mist.addColorStop(0, "#8a6fb000"); mist.addColorStop(1, "#8a6fb040");
+  c.fillStyle = mist; c.fillRect(0, 290, A.W, A.GY - 290);
+  c.fillStyle = "#0b0a18"; c.fillRect(0, A.GY, A.W, A.H - A.GY);
+  c.fillStyle = "#2a2450"; c.fillRect(0, A.GY, A.W, 4);
+  c.strokeStyle = "#1a1736"; c.lineWidth = 2;
+  for (let x = -100; x < A.W + 100; x += 90){ c.beginPath(); c.moveTo(x + 40, A.GY + 4); c.lineTo(x - 30, A.H); c.stroke(); }
+}
+function sizeArena(){
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = Math.max(200, arena.clientWidth), h = Math.max(80, arena.clientHeight || w * A.H / A.W);
+  arena.width = Math.round(w * dpr); arena.height = Math.round(h * dpr);
+}
+
+function drawFighter(x, side, pose, t, off){
+  const col = COL[side];
+  ctx.save(); ctx.translate(x + (off ? off.dx : 0), A.GY + (off ? off.dy : 0)); if (side === "R") ctx.scale(-1, 1);
+  if (off && off.duck) ctx.scale(1, 1 - off.duck);
+  if (off && off.ghost){ ctx.rotate(-.45 * off.ghost); ctx.globalAlpha = 1 - .6 * off.ghost; }
+  const bob = pose === "ko" ? 0 : Math.sin(t * 2.2 + (side === "L" ? 0 : 1.7)) * 1.6;
+  if (pose === "ko"){ ctx.translate(-34, -12); ctx.rotate(-1.42); }
+  else if (pose === "hit"){ ctx.translate(-10, 0); ctx.rotate(-.22); }
+  else if (pose === "cast") ctx.rotate(.07);
+  ctx.translate(0, bob);
+  ctx.fillStyle = "#00000055"; ctx.beginPath(); ctx.ellipse(0, 2 - bob, 40, 6, 0, 0, 7); ctx.fill();
+  // áo choàng
+  ctx.fillStyle = "#211c44"; ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.lineJoin = "round";
+  ctx.beginPath(); ctx.moveTo(-17, -96); ctx.lineTo(17, -96); ctx.lineTo(34, 0); ctx.lineTo(-30, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = col; ctx.fillRect(-20, -58, 42, 7);
+  ctx.beginPath(); ctx.moveTo(-20, -55); ctx.lineTo(-34, -30); ctx.lineTo(-27, -28); ctx.closePath(); ctx.fill();
+  // tay
+  const arm = (pts, w) => { ctx.strokeStyle = "#2d2760"; ctx.lineWidth = w; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]); ctx.stroke();
+    ctx.fillStyle = "#e9dcc3"; ctx.beginPath(); ctx.arc(pts[pts.length - 2], pts[pts.length - 1], 5.5, 0, 7); ctx.fill(); };
+  if (pose === "cast"){ arm([-10, -88, -30, -68], 10); arm([10, -88, 40, -90, 66, -88], 10); }
+  else if (pose === "charge"){ arm([-8, -88, 14, -66, 34, -74], 10); arm([10, -88, 28, -72, 40, -82], 10); }
+  else if (pose === "hit" || pose === "ko"){ arm([-10, -88, -34, -100], 10); arm([10, -88, -6, -112], 10); }
+  else { arm([-12, -88, -18, -52], 10); arm([12, -88, 20, -52], 10); }
+  // đầu
+  ctx.fillStyle = "#e9dcc3"; ctx.beginPath(); ctx.arc(0, -114, 15, 0, 7); ctx.fill();
+  ctx.fillStyle = "#17142e"; ctx.beginPath(); ctx.arc(-1, -119, 15, Math.PI, 0); ctx.fill();
+  ctx.beginPath(); ctx.arc(-3, -134, 6.5, 0, 7); ctx.fill();
+  ctx.fillStyle = col; ctx.fillRect(-15, -121, 30, 4);
+  ctx.fillStyle = "#17142e"; ctx.beginPath(); ctx.arc(7, -112, 1.8, 0, 7); ctx.fill();
+  ctx.restore();
+}
+// Khung vẽ trên sàn đấu: nét chưởng, nét né, vạch cúi và chỉ số nhanh.
+function drawZone(){
+  const side = mySide(), col = COL[side], zx = zoneX(), zy = A.GY - A.BH, k = A.PROJ, st = statsOf(pad.strokes);
+  ctx.save(); ctx.translate(zx, zy);
+  ctx.fillStyle = pad.open ? "rgba(239,230,210,.13)" : "rgba(239,230,210,.05)"; ctx.fillRect(0, 0, ZONE, ZONE);
+  if (st){ const cw = ZONE / GRID; ctx.fillStyle = col; ctx.globalAlpha = .10; for (const c of st.cells) ctx.fillRect(Math.floor(c / GRID) * cw, (c % GRID) * cw, cw, cw); ctx.globalAlpha = 1; }
+  ctx.strokeStyle = col; ctx.globalAlpha = pad.open ? .9 : .35; ctx.lineWidth = 1.2; ctx.setLineDash([5, 4]); ctx.strokeRect(0, 0, ZONE, ZONE);
+  ctx.strokeStyle = "#efe6d2"; ctx.globalAlpha = .5; ctx.lineWidth = 1; ctx.beginPath();
+  for (const q of [TIER[1], TIER[2]]){ ctx.moveTo(0, q * k); ctx.lineTo(ZONE, q * k); } ctx.stroke(); ctx.setLineDash([]);
+  // tên tầng và lực đang có ở từng tầng
+  ctx.fillStyle = "#efe6d2"; ctx.font = "600 7px 'Be Vietnam Pro', sans-serif"; ctx.textAlign = side === "L" ? "right" : "left";
+  for (let i = 0; i < 3; i++){ const v = st ? st.tpow[i] * (pad.boost ? BOOST_K : 1) : 0;
+    ctx.globalAlpha = v ? 1 : .6; ctx.fillText(TIER_N[i] + (v ? " " + v : ""), side === "L" ? ZONE - 3 : 3, TIER[i] * k + 9); }
+  ctx.globalAlpha = 1; ctx.lineCap = "round"; ctx.lineJoin = "round";
+  if (pad.strokes.length){
+    const a = drawPhase === 2 ? .45 : 1;
+    strokePath(pad.strokes, 0, 0, k);
+    ctx.globalAlpha = .22 * a; ctx.strokeStyle = col; ctx.lineWidth = 9; ctx.stroke();
+    ctx.globalAlpha = .95 * a; ctx.lineWidth = 3.4; ctx.stroke();
+    ctx.globalAlpha = a; ctx.strokeStyle = "#fff"; ctx.lineWidth = 1; ctx.stroke(); ctx.globalAlpha = 1;
+  }
+  if (pad.ev.length){
+    const v = pad.ev, n = v.length;
+    ctx.strokeStyle = "#f5c451"; ctx.fillStyle = "#f5c451"; ctx.lineWidth = 3; ctx.setLineDash([7, 5]); ctx.beginPath();
+    for (let i = 0; i < n; i++) i ? ctx.lineTo(v[i][0] * k, v[i][1] * k) : ctx.moveTo(v[i][0] * k, v[i][1] * k);
+    ctx.stroke(); ctx.setLineDash([]); ctx.beginPath(); ctx.arc(v[0][0] * k, v[0][1] * k, 3.2, 0, 7); ctx.fill();
+    if (n > 1){ const a = Math.atan2(v[n - 1][1] - v[n - 2][1], v[n - 1][0] - v[n - 2][0]), ex = v[n - 1][0] * k, ey = v[n - 1][1] * k, r = 8;
+      ctx.beginPath(); ctx.moveTo(ex + Math.cos(a) * r, ey + Math.sin(a) * r); ctx.lineTo(ex + Math.cos(a + 2.5) * r, ey + Math.sin(a + 2.5) * r); ctx.lineTo(ex + Math.cos(a - 2.5) * r, ey + Math.sin(a - 2.5) * r); ctx.fill(); }
+  }
+  // dòng chữ phía trên khung
+  ctx.textAlign = "center"; ctx.font = "800 11px 'Be Vietnam Pro', sans-serif";
+  let head = "", hc = "#efe6d2";
+  if (drawPhase === 1) { if (st){ head = EL[st.el].n + " · tổng lực " + st.power * (pad.boost ? BOOST_K : 1); hc = EL[st.el].c; } else head = "Vẽ chưởng vào khung này"; }
+  else if (drawPhase === 2){ const ev = evadeOf([pad.ev]); head = !ev ? "Kéo lên: nhảy · xuống: cúi · ngang: lách" : evName(ev); hc = "#f5c451"; }
+  else head = "Chờ đối thủ…";
+  ctx.lineWidth = 3; ctx.strokeStyle = "#000b"; ctx.strokeText(head, ZONE / 2, -8); ctx.fillStyle = hc; ctx.fillText(head, ZONE / 2, -8);
+  // thanh thể lực ngay dưới khung: chưởng | né | còn lại
+  const sm = stamina(), bw = ZONE, bh = 6, by = ZONE + 5;
+  ctx.fillStyle = "#0c0b1a"; ctx.fillRect(0, by, bw, bh);
+  if (sm.total > 0){ const wc = sm.c / sm.total * bw, we = sm.e / sm.total * bw; ctx.fillStyle = col; ctx.fillRect(0, by, wc, bh); ctx.fillStyle = "#f5c451"; ctx.fillRect(wc, by, we, bh); }
+  ctx.strokeStyle = "#efe6d2"; ctx.globalAlpha = .6; ctx.lineWidth = .8; ctx.strokeRect(0, by, bw, bh); ctx.globalAlpha = 1;
+  ctx.font = "700 7.5px 'Be Vietnam Pro', sans-serif"; ctx.lineWidth = 2.5; ctx.strokeStyle = "#000b";
+  const line = "Thể lực: chưởng " + fmtInk(sm.c) + " · né " + fmtInk(sm.e) + " · còn " + fmtInk(sm.room) + (drawPhase === 1 ? (sm.lv ? " (đủ né " + sm.lv + " tầng)" : " (không đủ để né)") : "");
+  ctx.strokeText(line, ZONE / 2, by + bh + 10); ctx.fillStyle = "#efe6d2"; ctx.fillText(line, ZONE / 2, by + bh + 10);
+  const msg = $("padmsg").textContent; if (msg && msg !== "Chờ đối thủ…"){ ctx.font = "700 9px 'Be Vietnam Pro', sans-serif"; ctx.lineWidth = 3; ctx.strokeText(msg, ZONE / 2, by + bh + 23); ctx.fillStyle = "#f5c451"; ctx.fillText(msg, ZONE / 2, by + bh + 23); }
+  ctx.restore();
+}
+function evName(ev){
+  if (!ev) return "không né";
+  if (!ev.type) return "nét né quá ngắn (cần 1/3 khung)";
+  if (ev.type === "S") return "lách, tránh tầng Trung";
+  if (ev.type === "J") return ["nhảy, tránh tầng Hạ", "nhảy cao, tránh Hạ và Trung", "nhảy vọt, tránh cả ba tầng"][ev.lv - 1];
+  return ["cúi, tránh tầng Thượng", "cúi thấp, tránh Thượng và Trung", "nằm rạp, tránh cả ba tầng"][ev.lv - 1];
+}
+// Thể lực của hiệp: đã dùng cho chưởng, đã dùng cho né, còn lại, và còn đủ né mấy tầng.
+function stamina(){
+  const bm = pad.boost ? 2 : 1, c = pad.ink, e = pad.evInk;
+  const room = Math.max(0, Math.min(ROUND_INK - c - e, (myPot() - c * bm - e) / bm));
+  return { c, e, room, total: c + e + room, lv: room >= evNeed(3) ? 3 : room >= evNeed(2) ? 2 : room >= evNeed(1) ? 1 : 0 };
+}
+function strokePath(strokes, cx, cy, k){
+  ctx.beginPath();
+  for (const s of strokes){
+    if (s.length === 1){ const px = (s[0][0] - cx) * k, py = (s[0][1] - cy) * k; ctx.moveTo(px, py); ctx.lineTo(px + .01, py); continue; }
+    for (let i = 0; i < s.length; i++){ const px = (s[i][0] - cx) * k, py = (s[i][1] - cy) * k; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
+  }
+}
+function drawChuong(p, x, y, k, col, alpha){
+  if (!p.st) return;
+  ctx.save(); ctx.translate(x, y); ctx.lineCap = "round"; ctx.lineJoin = "round";
+  strokePath(p.strokes, p.st.cx, p.st.cy, A.PROJ * k);
+  ctx.globalAlpha = .22 * alpha; ctx.strokeStyle = col; ctx.lineWidth = 16; ctx.stroke();
+  ctx.globalAlpha = .9 * alpha; ctx.lineWidth = 6; ctx.stroke();
+  ctx.globalAlpha = alpha; ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.8; ctx.stroke();
+  ctx.restore();
+}
+function burst(x, y, col, n, pow){
+  if (REDUCED) n = Math.ceil(n / 4);
+  for (let i = 0; i < n; i++){ const a = Math.random() * 6.283, v = (60 + Math.random() * 260) * pow; scene.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, life: 0, max: .5 + Math.random() * .6, col: Math.random() < .25 ? "#fff" : col, sz: 2 + Math.random() * 4 }); }
+}
+
+function buildFight(Ls, Rs, bs, evs){
+  const L = { strokes: decode(Ls) }, R = { strokes: decode(Rs) };
+  L.st = statsOf(L.strokes); R.st = statsOf(R.strokes);
+  L.evS = decode(evs[0] || "")[0] || null; R.evS = decode(evs[1] || "")[0] || null; L.ev = evadeOf([L.evS]); R.ev = evadeOf([R.evS]);
+  const res = resolve(L.st, R.st, !!bs[0], !!bs[1], L.ev, R.ev);
+  const f = { L, R, res, bs, tc: null, xc: null, tL: null, tR: null };
+  const hy = st => A.GY - A.BH + st.cy * A.PROJ;
+  f.yL = L.st ? hy(L.st) : A.PY; f.yR = R.st ? hy(R.st) : A.PY;
+  const vL = f.vL = L.st ? A.BASEV * L.st.speed : 0, vR = f.vR = R.st ? A.BASEV * R.st.speed : 0;
+  if (L.st && R.st){ f.tc = A.CAST + (A.X0R - A.X0L) / (vL + vR); f.xc = A.X0L + vL * (f.tc - A.CAST); }
+  // Phần chưởng còn sống của bên trái tới người bên phải lúc tL; của bên phải tới người bên trái lúc tR.
+  f.hitR = res.tiers.some(t => t.win === "L"); f.hitL = res.tiers.some(t => t.win === "R");
+  if (f.hitR) f.tL = A.CAST + (A.XR - A.X0L) / vL;
+  if (f.hitL) f.tR = A.CAST + (A.X0R - A.XL) / vR;
+  f.te = Math.max(f.tL || 0, f.tR || 0, f.tc || 0, .5) + 1.3;
+  return f;
+}
+function relText(f){
+  const a = f.L.st, b = f.R.st; if (!a || !b) return "";
+  if (KHAC[a.el] === b.el) return EL[a.el].n + " khắc " + EL[b.el].n;
+  if (KHAC[b.el] === a.el) return EL[b.el].n + " khắc " + EL[a.el].n;
+  if (SINH[a.el] === b.el) return EL[a.el].n + " sinh " + EL[b.el].n;
+  if (SINH[b.el] === a.el) return EL[b.el].n + " sinh " + EL[a.el].n;
+  return "Cùng hành " + EL[a.el].n;
+}
+function playFight(f, hpTo, onEnd){
+  scene.phase = "fight"; scene.fight = { f, t0: performance.now(), hpTo, hpNow: [shownHp[0], shownHp[1]], clash: false, hit: { L: false, R: false }, intro: false, onEnd };
+}
+// Nhân vật bị nhắm tới di chuyển theo đúng nét né đã vẽ, tới đỉnh khi chưởng đến nơi.
+function dodgeOff(f, side, tau){
+  const th = side === "L" ? f.tR : f.tL; if (th == null) return null;
+  const p = f[side], ev = p.ev; if (!ev || !ev.type) return null;
+  let u = tau < th - .5 ? 0 : tau < th - .1 ? (tau - (th - .5)) / .4 : tau < th + .35 ? 1 : Math.max(0, 1 - (tau - th - .35) / .35);
+  if (u <= 0) return null; u = u * u * (3 - 2 * u);
+  const s = p.evS, pos = u * ev.apex, i = Math.min(ev.apex, Math.floor(pos)), i2 = Math.min(ev.apex, i + 1), fr = pos - i;
+  const x = s[i][0] + (s[i2][0] - s[i][0]) * fr, y = s[i][1] + (s[i2][1] - s[i][1]) * fr;
+  const k = A.PROJ;
+  const dx = Math.max(-70, Math.min(70, (x - s[0][0]) * k));
+  if (ev.type === "J") return { dx, dy: Math.min(0, (y - s[0][1]) * k), duck: 0, ghost: 0 };
+  if (ev.type === "S") return { dx, dy: 0, duck: 0, ghost: u };
+  return { dx, dy: 0, duck: u * Math.min(.92, ev.down / 255), ghost: 0 };   // cúi sâu đúng bằng độ dài nét kéo
+}
+function chuongX(f, side, tau){ return (side === "L" ? A.X0L : A.X0R) + (side === "L" ? f.vL : -f.vR) * Math.max(0, tau - A.CAST); }
+function render(now){
+  const t = now / 1000, dt = Math.min(.05, (now - (render.last || now)) / 1000); render.last = now;
+  const view = viewNow(), vs = arena.width / view.w;
+  ctx.setTransform(vs, 0, 0, vs, -view.x * vs, -view.y * vs);
+  if (scene.shake > .3 && !REDUCED){ ctx.translate((Math.random() - .5) * scene.shake, (Math.random() - .5) * scene.shake); scene.shake *= .88; } else scene.shake = 0;
+  ctx.drawImage(bg, 0, 0);
+  let pL = scene.poses.L, pR = scene.poses.R;
+  const F = scene.fight;
+  let tau = 0;
+  if (scene.phase === "charge"){ pL = pR = "charge"; }
+  if (F){
+    tau = (now - F.t0) / 1000; const f = F.f;
+    pL = f.L.st ? (tau < .25 ? "charge" : "cast") : "idle"; pR = f.R.st ? (tau < .25 ? "charge" : "cast") : "idle";
+    for (const tgt of ["L", "R"]){
+      const th = tgt === "L" ? f.tR : f.tL, dmg = tgt === "L" ? f.res.dmgL : f.res.dmgR;
+      if (th == null || tau < th || !dmg) continue;
+      const pose = tau < th + .7 ? "hit" : F.hpTo[tgt === "L" ? 0 : 1] <= 0 ? "ko" : "idle";
+      if (tgt === "L") pL = pose; else pR = pose;
+    }
+  }
+  drawFighter(A.XL, "L", pL, t, F ? dodgeOff(F.f, "L", tau) : null); drawFighter(A.XR, "R", pR, t, F ? dodgeOff(F.f, "R", tau) : null);
+
+  if (scene.phase === "charge"){
+    for (const side of ["L", "R"]){
+      const hx0 = side === "L" ? A.XL + 46 : A.XR - 46, hy = A.GY - 80, col = COL[side];
+      ctx.save(); ctx.translate(hx0, hy); ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.lineCap = "round";
+      for (let i = 0; i < 3; i++){ ctx.globalAlpha = .35 + .2 * Math.sin(t * 5 + i); ctx.beginPath(); ctx.arc(0, 0, 16 + i * 7, t * (2 + i) + i * 2, t * (2 + i) + i * 2 + 1.9); ctx.stroke(); }
+      ctx.restore();
+      if (side !== mySide()){
+        ctx.save(); ctx.globalAlpha = .75 + .25 * Math.sin(t * 4); ctx.fillStyle = col; ctx.font = "34px Bungee, sans-serif"; ctx.textAlign = "center";
+        ctx.fillText("?", side === "L" ? hx0 + 60 : hx0 - 60, hy - 34); ctx.restore();
+      }
+    }
+  }
+  if (drawView) drawZone();
+  if (F){
+    const f = F.f;
+    const zy = A.GY - A.BH, tierY = i => zy + (TIER[i] + TIER[i + 1]) / 2 * A.PROJ;
+    for (const side of ["L", "R"]){
+      const p = f[side]; if (!p.st) continue;
+      const grow = Math.min(1, tau / A.CAST), k = .25 + .75 * grow, x = chuongX(f, side, tau), y = side === "L" ? f.yL : f.yR, dir = side === "L" ? 1 : -1;
+      const ec = EL[p.st.el].c, ta = side === "L" ? f.tL : f.tR;
+      for (let i = 0; i < 3; i++){   // mỗi tầng là một phần chưởng riêng, cắt theo dải ngang của tầng đó
+        const tr = f.res.tiers[i], own = side === "L" ? tr.fL : tr.fR, other = side === "L" ? tr.fR : tr.fL;
+        if (!own) continue;
+        const clashed = f.tc != null && tau >= f.tc;
+        if (clashed && tr.win !== side) continue;            // thua hoặc hòa ở tầng này: tan
+        if (ta != null && tau >= ta && !tr.dodged) continue;   // đã trúng người
+        if (x < -150 || x > A.W + 150) continue;
+        const al = clashed && other ? .4 + .6 * Math.min(1, tr.rem / own) : 1;
+        ctx.save(); ctx.beginPath(); ctx.rect(x - 400, zy + TIER[i] * A.PROJ, 800, (TIER[i + 1] - TIER[i]) * A.PROJ); ctx.clip();
+        if (!REDUCED && tau > A.CAST){ drawChuong(p, x - dir * 26, y, k, ec, .28 * al); drawChuong(p, x - dir * 52, y, k, ec, .12 * al); }
+        drawChuong(p, x, y, k, ec, al);
+        ctx.restore();
+        if (!REDUCED && tau > A.CAST && Math.random() < .2) scene.parts.push({ x: x - dir * 20, y: tierY(i) + (Math.random() - .5) * 30, vx: -dir * 80, vy: (Math.random() - .5) * 40, life: 0, max: .4, col: ec, sz: 2.5 });
+      }
+    }
+    if (tau >= .3 && !F.intro){
+      F.intro = true;
+      for (const side of ["L", "R"]){ const p = f[side]; if (!p.st) continue; const x = side === "L" ? A.X0L + 30 : A.X0R - 30;
+        scene.floats.push({ text: EL[p.st.el].n.toUpperCase(), x, y: zy - 20, t0: now, col: EL[p.st.el].c, sz: 30 });
+        if (f.bs[side === "L" ? 0 : 1]) scene.floats.push({ text: "DỐC BÌNH", x, y: zy - 58, t0: now, col: "#f5c451", sz: 24 }); }
+    }
+    if (f.tc != null && tau >= f.tc && !F.clash){
+      F.clash = true; let hits = 0;
+      f.res.tiers.forEach((tr, i) => { if (tr.fL && tr.fR){ hits++; burst(f.xc, tierY(i), EL[f.L.st.el].c, 18, .8); burst(f.xc, tierY(i), EL[f.R.st.el].c, 18, .8); } });
+      if (hits) scene.shake = 10 + 4 * hits;
+      scene.floats.push({ text: (hits ? relText(f) : "Lệch tầng").toUpperCase(), x: Math.max(230, Math.min(770, f.xc)), y: zy - 30, t0: now, col: "#f5c451", sz: 26 });
+    }
+    for (const tgt of ["L", "R"]){
+      const th = tgt === "L" ? f.tR : f.tL; if (th == null || tau < th || F.hit[tgt]) continue;
+      F.hit[tgt] = true;
+      const from = tgt === "L" ? "R" : "L", tx = tgt === "L" ? A.XL : A.XR, dmg = tgt === "L" ? f.res.dmgL : f.res.dmgR;
+      const inc = f.res.tiers.filter(tr => tr.win === from), dodged = inc.filter(tr => tr.dodged).length, ev = f[tgt].ev;
+      if (dmg){
+        scene.shake = 12 + Math.min(14, dmg / 2);
+        f.res.tiers.forEach((tr, i) => { if (tr.win === from && !tr.dodged) burst(tx, tierY(i), EL[f[from].st.el].c, 24, 1.1); });
+        scene.floats.push({ text: "−" + dmg, x: tx, y: zy - 14, t0: now, col: "#fff", sz: 44 });
+      }
+      if (dodged) scene.floats.push({ text: dodged === inc.length ? "NÉ ĐƯỢC" : "NÉ " + dodged + " TẦNG", x: tx, y: zy - 58, t0: now, col: "#f5c451", sz: 26 });
+      else if (ev && ev.type) scene.floats.push({ text: "NÉ HỤT", x: tx, y: zy - 58, t0: now, col: "#a9a3c6", sz: 22 });
+      F.hpNow[tgt === "L" ? 0 : 1] = F.hpTo[tgt === "L" ? 0 : 1]; setHp(F.hpNow);
+    }
+    if (tau >= f.te){ const cb = F.onEnd; scene.fight = null; scene.phase = "idle";
+      scene.poses = { L: F.hpTo[0] <= 0 ? "ko" : "idle", R: F.hpTo[1] <= 0 ? "ko" : "idle" }; setHp(F.hpTo); if (cb) cb(); }
+  }
+  for (let i = scene.parts.length - 1; i >= 0; i--){
+    const p = scene.parts[i]; p.life += dt; if (p.life >= p.max){ scene.parts.splice(i, 1); continue; }
+    p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 260 * dt;
+    ctx.globalAlpha = 1 - p.life / p.max; ctx.fillStyle = p.col; ctx.fillRect(p.x - p.sz / 2, p.y - p.sz / 2, p.sz, p.sz);
+  }
+  ctx.globalAlpha = 1;
+  for (let i = scene.floats.length - 1; i >= 0; i--){
+    const fl = scene.floats[i], a = (now - fl.t0) / 1200; if (a >= 1){ scene.floats.splice(i, 1); continue; }
+    ctx.globalAlpha = 1 - a * a; ctx.font = fl.sz + "px Bungee, 'Be Vietnam Pro', sans-serif"; ctx.textAlign = "center";
+    ctx.lineWidth = 6; ctx.strokeStyle = "#000a"; ctx.strokeText(fl.text, fl.x, fl.y - a * 40); ctx.fillStyle = fl.col; ctx.fillText(fl.text, fl.x, fl.y - a * 40);
+  }
+  ctx.globalAlpha = 1;
+}
+
+/* ---------- HUD ---------- */
+let shownHp = [HP_MAX, HP_MAX];
+function setHp(hp){
+  shownHp = [hp[0], hp[1]];
+  $("hpL").style.width = Math.max(0, hp[0]) + "%"; $("hpR").style.width = Math.max(0, hp[1]) + "%";
+  $("hpnL").textContent = Math.max(0, hp[0]); $("hpnR").textContent = Math.max(0, hp[1]);
+}
+function banner(text, ms){
+  const b = $("banner"); b.textContent = text; b.style.setProperty("--dur", ms + "ms");
+  b.classList.remove("on"); void b.offsetWidth; b.classList.add("on");
+}
+function setView(v){
+  for (const n of ["home", "lobby", "draw", "fight"]) $("v-" + n).hidden = n !== v;
+  const dv = v === "draw"; if (dv !== drawView){ drawView = dv; document.querySelector(".stage").classList.toggle("drawing", dv); sizeArena(); }
+  if (dv) drawPad();
+}
+function cleanNick(s){ return String(s == null ? "" : s).replace(/[\u0000-\u001f\u007f​-‏‪-‮⁠-⁯]/g, "").trim().slice(0, 14); }
+
+/* ---------- Giấy vẽ ---------- */
+const pad = { el: arena, strokes: [], cur: null, ink: 0, pts: 0, open: false, boost: false, ev: [], evInk: 0, evMode: false };
+function sizePad(){ drawPad(); }
+function drawPad(){   // cập nhật bảng chỉ số; nét vẽ do drawZone() vẽ trên sàn đấu
+  const st = statsOf(pad.strokes);
+  const sm = stamina();
+  $("stC").style.width = (sm.total > 0 ? sm.c / sm.total * 100 : 0) + "%"; $("stE").style.width = (sm.total > 0 ? sm.e / sm.total * 100 : 0) + "%";
+  $("stbar").classList.toggle("r", mySide() === "R"); $("swC").style.background = COL[mySide()];
+  $("stCn").textContent = fmtInk(sm.c); $("stEn").textContent = fmtInk(sm.e); $("stRn").textContent = fmtInk(sm.room); $("inkpct").textContent = fmtInk(sm.total);
+  const ev = evadeOf([pad.ev]);
+  $("evhint").textContent = !ev ? (drawPhase === 2 ? "Né: chưa vẽ. Kéo lên để nhảy, xuống để cúi, ngang để lách. Kéo càng dài né càng nhiều tầng, tốn càng nhiều thể lực." : (sm.lv ? "Thể lực còn lại đủ né " + sm.lv + " tầng ở lượt 2 (mỗi tầng tốn khoảng 1 thể lực)." : "Thể lực còn lại không đủ để né ở lượt 2 (né một tầng tốn khoảng 1,1).")) : "Né: " + evName(ev) + ".";
+  const em = $("evmode"); em.setAttribute("aria-pressed", String(pad.evMode)); em.disabled = !pad.open; em.textContent = pad.evMode ? "Đang vẽ né" : "Vẽ né";
+  const e = $("sE");
+  if (st){ e.textContent = EL[st.el].n; e.style.color = EL[st.el].c;
+    const by = Object.keys(KHAC).find(k => KHAC[k] === st.el), from = Object.keys(SINH).find(k => SINH[k] === st.el);
+    $("elhint").textContent = "Khắc " + EL[KHAC[st.el]].n + ", bị " + EL[by].n + " khắc. Được " + EL[from].n + " tiếp sức."; }
+  else { e.textContent = "–"; e.style.color = ""; $("elhint").textContent = "Vẽ để chọn hành."; }
+  $("sP").textContent = st ? st.power * (pad.boost ? BOOST_K : 1) : 0;
+  $("sPot").textContent = fmtInk(myPot() - pad.ink * (pad.boost ? 2 : 1) - pad.evInk);
+  const b = $("boost"), bUsed = boostUsed();
+  b.setAttribute("aria-pressed", String(pad.boost)); b.disabled = bUsed || !pad.open || drawPhase !== 1;
+  b.textContent = bUsed ? "Đã dốc bình" : pad.boost ? "Đang dốc bình: lực ×2, mực ×2" : "Dốc bình";
+}
+function myIdx(){ return mySide() === "L" ? 0 : 1; }
+function myPot(){ return drawG && Array.isArray(drawG.pot) ? drawG.pot[myIdx()] : LIFE_INK; }
+function boostUsed(){ return !!(drawG && Array.isArray(drawG.ub) && drawG.ub[myIdx()]); }
+function fits(dC, dE){ const bm = pad.boost ? 2 : 1; return pad.ink + dC + pad.evInk + dE <= ROUND_INK + 1e-6 && (pad.ink + dC) * bm + pad.evInk + dE <= myPot() + 1e-6; }
+function resetPad(keepBoost){ pad.strokes = []; pad.cur = null; pad.ink = 0; pad.pts = 0; pad.ev = []; pad.evInk = 0; pad.evMode = false; if (!keepBoost) pad.boost = false; $("padmsg").textContent = ""; drawPad(); }
+function arenaPt(e){ const r = arena.getBoundingClientRect(), v = viewNow(); return [v.x + (e.clientX - r.left) / r.width * v.w, v.y + (e.clientY - r.top) / r.height * v.h]; }
+function padPoint(e){
+  const a = arenaPt(e);
+  const x = Math.max(0, Math.min(255, Math.round((a[0] - zoneX()) / ZONE * 255)));
+  const y = Math.max(0, Math.min(255, Math.round((a[1] - (A.GY - A.BH)) / ZONE * 255)));
+  const s = pad.cur; if (!s) return;
+  if (s === pad.ev){   // nét né
+    if (s.length){
+      const l = s[s.length - 1], d = Math.sqrt((x - l[0]) * (x - l[0]) + (y - l[1]) * (y - l[1]));
+      if (d < MIN_STEP * 2) return;
+      if (!fits(0, d * EV_COST) || s.length >= EV_PTS){ pad.cur = null; $("padmsg").textContent = s.length >= EV_PTS ? "" : "Hết thể lực"; return; }
+      pad.evInk += d * EV_COST;
+    } else { if (!fits(0, DOT_COST)){ pad.cur = null; $("padmsg").textContent = "Hết thể lực"; return; } pad.evInk += DOT_COST; }
+    s.push([x, y]); drawPad(); return;
+  }
+  if (s.length){
+    const l = s[s.length - 1], d = Math.sqrt((x - l[0]) * (x - l[0]) + (y - l[1]) * (y - l[1]));
+    if (d < MIN_STEP) return;
+    if (!fits(d, 0) || pad.pts >= MAX_PTS){ pad.cur = null; $("padmsg").textContent = "Hết thể lực"; return; }
+    pad.ink += d;
+  } else {
+    // Đặt bút tốn một ô mực. Khi bình đã cạn vẫn được chấm đúng một chấm.
+    if (pad.pts >= MAX_PTS || (!fits(DOT_COST, 0) && pad.pts > 0)){ pad.strokes.pop(); pad.cur = null; $("padmsg").textContent = "Hết thể lực"; return; }
+    pad.ink += DOT_COST;
+  }
+  s.push([x, y]); pad.pts++; drawPad();
+}
+pad.el.addEventListener("pointerdown", e => { if (!pad.open) return;
+  if (!pad.evMode){ const a = arenaPt(e), zx = zoneX(), zy = A.GY - A.BH, m = 14; if (a[0] < zx - m || a[0] > zx + ZONE + m || a[1] < zy - m || a[1] > zy + ZONE + m){ $("padmsg").textContent = "Vẽ trong khung sáng"; return; } }   // chưởng phải bắt đầu trong khung; nét né kéo ở đâu cũng được
+  e.preventDefault(); try { pad.el.setPointerCapture(e.pointerId); } catch (_){} if (pad.evMode){ pad.ev = []; pad.evInk = 0; pad.cur = pad.ev; } else { pad.cur = []; pad.strokes.push(pad.cur); } $("padmsg").textContent = ""; padPoint(e); });
+pad.el.addEventListener("pointermove", e => { if (pad.open && pad.cur) padPoint(e); });
+for (const ev of ["pointerup", "pointercancel"]) pad.el.addEventListener(ev, () => { pad.cur = null; });
+$("clear").addEventListener("click", () => {
+  if (!pad.open) return;
+  if (drawPhase === 2){ pad.ev = []; pad.evInk = 0; pad.cur = null; $("padmsg").textContent = ""; drawPad(); }   // lượt né chỉ xóa nét né
+  else resetPad(true);
+});
+$("boost").addEventListener("click", () => {
+  if (!pad.open || boostUsed()) return;
+  if (!pad.boost && pad.ink * 2 + pad.evInk > myPot()){ $("padmsg").textContent = "Không đủ mực để dốc bình"; return; }
+  pad.boost = !pad.boost; $("padmsg").textContent = ""; drawPad();
+});
+$("evmode").addEventListener("click", () => { if (!pad.open) return; pad.evMode = !pad.evMode; $("padmsg").textContent = pad.evMode ? "Kéo một nét: lên để nhảy, xuống để cúi" : ""; drawPad(); });
+
+/* ---------- Trạng thái trận & mạng ---------- */
+const TIMES = [3, 5, 10];
+const net = { mode: "none", room: null, nr: null, role: null, code: "", seat: 0, myPeer: null, oppPeer: null, oppNick: "", oppPresence: null, hostPresence: null, unsub: [] };
+let myNick = "";
+let G = freshG();          // trạng thái trận do chủ phòng giữ
+let curK = -1;             // trạng thái gần nhất máy này đã áp dụng
+let epoch = 0;             // tăng mỗi lần rời phòng hoặc huỷ trận, để vô hiệu các hẹn giờ cũ
+let drawPhase = 0;          // 0: không vẽ, 1: lượt chưởng, 2: lượt né
+let myShot = null, myBoost = false, myEv = "", usedOppEv = "", usedOpp = "", drawEnd = 0, drawG = null, lastG = null;
+function freshG(){ return { k: 0, st: "lobby", n: 0, t: 5, hp: [HP_MAX, HP_MAX], pot: [LIFE_INK, LIFE_INK], ub: [false, false], bs: [false, false], dk: 0, gok: false, w: "", dry: false, m: 0, sc: [0, 0], fin: false, sw: "" }; }
+function isHost(){ return net.role === "h"; }
+function mySide(){ return net.role === "g" ? "R" : "L"; }
+function pub(patch){ if (net.mode === "room" && net.nr) net.nr.presence(patch).catch(() => {}); }
+function later(ms, fn){ const e = epoch; setTimeout(() => { if (e === epoch) fn(); }, ms); }
+
+function hostSet(patch){ Object.assign(G, patch); G.k++; const g = JSON.parse(JSON.stringify(G)); pub({ g }); applyState(g); }
+function validG(g){
+  return g && typeof g === "object" && Number.isFinite(g.k) && ["lobby", "draw", "fight", "over"].includes(g.st) && Number.isInteger(g.n) && g.n >= 0 && g.n < 1000 &&
+    TIMES.includes(g.t) && Array.isArray(g.hp) && g.hp.length === 2 && g.hp.every(v => Number.isFinite(v) && v >= -HP_MAX && v <= HP_MAX) &&
+    Array.isArray(g.pot) && g.pot.length === 2 && g.pot.every(v => Number.isFinite(v) && v >= 0 && v <= LIFE_INK) && Array.isArray(g.ub) && Array.isArray(g.bs) &&
+    Number.isInteger(g.m) && g.m >= 0 && g.m <= SERIES && Array.isArray(g.sc) && g.sc.length === 2 && g.sc.every(v => Number.isInteger(v) && v >= 0 && v <= SERIES);
+}
+function shotEv(p, k){ const s = p && p.shot; return s && typeof s === "object" && s.k === k && typeof s.e === "string" && s.e.length <= 4 * EV_PTS + 8 && /^[0-9a-f]*$/.test(s.e) ? s.e : ""; }
+function validShot(p, k){ const s = p && p.shot; return s && typeof s === "object" && s.k === k && typeof s.d === "string" && s.d.length <= 2600 && /^[0-9a-f.]*$/.test(s.d) ? s.d : null; }
+
+function names(){
+  const me = myNick || "Bạn", opp = net.oppNick || (net.mode === "practice" ? "Máy" : "Đối thủ");
+  const L = mySide() === "L" ? me : opp, R = mySide() === "L" ? opp : me;
+  $("nameL").textContent = L; $("nameR").textContent = R; $("cnL").textContent = L; $("cnR").textContent = R;
+  const in_ = net.mode !== "none"; $("meL").hidden = !in_ || mySide() !== "L"; $("meR").hidden = !in_ || mySide() !== "R";
+}
+function labOf(g){ return "Trận " + g.m + "/" + SERIES + " · Hiệp " + g.n; }
+function setScore(g){ $("score").textContent = g && g.m ? g.sc[0] + " – " + g.sc[1] : ""; }
+function setPots(pot){
+  const lvl = q => q < 1 ? "bình cạn" : q > LIFE_INK * 2 / 3 ? "bình đầy" : q > LIFE_INK / 3 ? "bình vơi" : "bình sắp cạn";
+  const mine = net.mode === "none" ? null : mySide();
+  $("potL").textContent = mine === "R" ? lvl(pot[0]) : "mực " + fmtInk(pot[0]);
+  $("potR").textContent = mine === "L" ? lvl(pot[1]) : "mực " + fmtInk(pot[1]);
+}
+function renderLobby(){
+  const host = isHost(), practice = net.mode === "practice";
+  $("bigcode").textContent = practice ? "MÁY" : net.code.toUpperCase();
+  $("lobbylabel").textContent = practice ? "Luyện tập một mình" : host ? (WEB ? "Mã phòng. Bấm Chép link mời ở góc trên để gửi cho bạn chơi" : "Mã phòng, gửi cho người chơi còn lại") : "Bạn đang ở phòng";
+  $("hostctl").hidden = !host;
+  let s;
+  if (practice) s = "Máy sẽ vẽ ngẫu nhiên mỗi hiệp. Chọn thời gian rồi bắt đầu.";
+  else if (host) s = net.oppPeer ? (net.oppNick || "Đối thủ") + " đã vào phòng. Bắt đầu khi sẵn sàng." : (WEB ? "Đang chờ người chơi thứ hai mở link mời hoặc nhập mã này. Giữ trang này mở." : "Đang chờ người chơi thứ hai nhập mã này…");
+  else if (net.full) s = "Phòng này đã đủ hai người.";
+  else if (!net.hostPresence) s = "Chưa thấy chủ phòng với mã này. Kiểm tra lại mã, hoặc chờ chủ phòng vào.";
+  else if (!net.accepted) s = "Đang vào phòng…";
+  else s = "Đã vào phòng của " + (net.oppNick || "chủ phòng") + ". Mỗi hiệp vẽ " + ((lastG && lastG.t) || 5) + " giây. Chờ chủ phòng bắt đầu.";
+  $("lobbystatus").textContent = s;
+  $("start").disabled = !(practice || net.oppPeer);
+  for (const b of $("seg").children) b.setAttribute("aria-pressed", String(+b.dataset.t === G.t));
+  names();
+}
+
+function applyState(g){
+  curK = g.k; lastG = g;
+  $("roomchip").hidden = net.mode !== "room"; $("leave").hidden = net.mode === "none";
+  if (g.st !== "draw") drawPhase = 0;
+  if (g.st === "lobby"){
+    pad.open = false; scene.phase = "idle"; scene.fight = null; scene.poses = { L: "idle", R: "idle" }; setHp([HP_MAX, HP_MAX]); setPots([LIFE_INK, LIFE_INK]); setScore(null);
+    $("lab").textContent = "Song đấu"; $("clock").textContent = "VS"; $("clock").classList.remove("hot");
+    setView("lobby"); renderLobby();
+  } else if (g.st === "draw"){
+    startDraw(g);
+  } else if (g.st === "fight"){
+    pad.open = false;
+    let Ls, Rs;
+    let evs;
+    if (isHost()){ Ls = myShot || ""; Rs = usedOpp; evs = [myEv, usedOppEv]; }
+    else { const mine = g.gok && myShot != null && drawG && drawG.k === g.dk; Ls = validShot(net.hostPresence, g.dk) || ""; Rs = mine ? myShot : ""; evs = [shotEv(net.hostPresence, g.dk), mine ? myEv : ""]; }
+    showFight(g, Ls, Rs, g.bs, evs);
+  } else if (g.st === "over"){
+    showOver(g);
+  }
+}
+
+function startDraw(g){
+  drawG = g; myShot = null; myEv = ""; usedOpp = ""; usedOppEv = ""; pad.open = false; drawPhase = 1;
+  if (g.n === 1){ setHp([HP_MAX, HP_MAX]); scene.poses = { L: "idle", R: "idle" }; } else setHp(g.hp);
+  scene.fight = null; scene.phase = "charge";
+  setView("draw"); resetPad(); names(); setPots(g.pot);
+  $("padwrap").classList.add("locked"); $("clear").disabled = true;
+  $("drawtitle").textContent = "Hiệp " + g.n + ": chuẩn bị vẽ chưởng"; $("lab").textContent = labOf(g); setScore(g); $("clock").textContent = g.t.toFixed(1); $("clock").classList.remove("hot");
+  banner(g.n === 1 ? "Trận " + g.m : "Hiệp " + g.n, 1100);
+  later(1200, () => {
+    if (curK !== g.k) return;
+    pad.open = true; drawEnd = performance.now() + g.t * 1000;
+    $("padwrap").classList.remove("locked"); $("clear").disabled = false; $("drawtitle").textContent = "Lượt 1: vẽ chưởng"; drawPad();
+  });
+}
+// Hết giờ vẽ chưởng: khóa chưởng lại rồi mở lượt né 3 giây.
+function startEvade(){
+  const g = drawG; pad.open = false; pad.cur = null; drawPhase = 2; pad.evMode = true;
+  $("padwrap").classList.add("locked"); $("clear").disabled = true; $("padmsg").textContent = "";
+  $("drawtitle").textContent = "Lượt 2: chuẩn bị vẽ né"; $("clock").textContent = EV_TIME.toFixed(1); $("clock").classList.remove("hot");
+  drawPad(); banner("Né", 800);
+  later(900, () => {
+    if (curK !== g.k || drawPhase !== 2) return;
+    pad.open = true; drawEnd = performance.now() + EV_TIME * 1000;
+    $("padwrap").classList.remove("locked"); $("clear").disabled = false; $("drawtitle").textContent = "Lượt 2: vẽ nét né"; drawPad();
+  });
+}
+function finishDraw(){
+  const g = drawG; pad.open = false; pad.cur = null; drawPhase = 0;
+  $("padwrap").classList.add("locked"); $("clear").disabled = true;
+  $("clock").textContent = "0.0"; $("clock").classList.remove("hot");
+  myShot = encode(pad.strokes);
+  myBoost = pad.boost && !boostUsed(); myEv = encode([pad.ev]);
+  pub({ shot: { k: g.k, d: myShot, b: myBoost, e: myEv } });
+  $("drawtitle").textContent = "Đã xuất chiêu"; $("padmsg").textContent = "Chờ đối thủ…";
+  drawPad();
+  if (isHost()){
+    if (net.mode === "practice") later(350, () => { const bot = botShot(G.pot[1], SERIES - G.m + 1); hostResolve(g.k, bot.d, true, false, bot.e); });
+    else { hostCheckOpp(); later(3500, () => hostResolve(g.k, "", false, false, "")); }
+  }
+}
+function hostCheckOpp(){
+  if (!isHost() || net.mode !== "room" || G.st !== "draw" || myShot == null) return;
+  const d = validShot(net.oppPresence, G.k); if (d != null) hostResolve(G.k, d, true, net.oppPresence.shot.b === true, shotEv(net.oppPresence, G.k));
+}
+function hostResolve(k, oppStr, gok, oppBoost, oppEv){
+  if (G.st !== "draw" || G.k !== k) return;
+  usedOpp = oppStr; usedOppEv = oppEv || "";
+  const sL = statsOf(decode(myShot || "")), sR = statsOf(decode(oppStr));
+  const ev = [evadeOf(decode(myEv)), evadeOf(decode(usedOppEv))];
+  const pot = [G.pot[0], G.pot[1]], ub = [G.ub[0], G.ub[1]];
+  // Dốc bình chỉ hợp lệ khi chưa dùng và bình đủ mực trả gấp đôi.
+  const bs = [!!(sL && myBoost && !ub[0] && sL.ink * 2 <= pot[0] + 1), !!(sR && oppBoost && !ub[1] && sR.ink * 2 <= pot[1] + 1)];
+  [sL, sR].forEach((st, i) => { pot[i] = Math.max(0, Math.round(pot[i] - (st ? st.ink * (bs[i] ? 2 : 1) : 0) - (ev[i] ? ev[i].ink : 0))); if (bs[i]) ub[i] = true; });
+  const res = resolve(sL, sR, bs[0], bs[1], ev[0], ev[1]);
+  const hp = [Math.max(0, G.hp[0] - res.dmgL), Math.max(0, G.hp[1] - res.dmgR)];
+  hostSet({ st: "fight", dk: k, gok, hp, pot, ub, bs });
+}
+function showFight(g, Ls, Rs, bs, evs){
+  const f = buildFight(Ls, Rs, bs, evs);
+  setView("fight"); names(); $("overctl").hidden = true;
+  $("lab").textContent = labOf(g); setScore(g); $("clock").textContent = "VS"; $("clock").classList.remove("hot");
+  $("outcome").textContent = "Giao đấu";
+  for (const s of ["L", "R"]){ $("cE" + s).textContent = "–"; $("cE" + s).style.color = ""; $("cP" + s).textContent = "–"; $("cF" + s).textContent = "–"; $("cN" + s).textContent = "–"; thumb($("th" + s), f[s], s); }
+  banner("Xuất chưởng", 800);
+  const fk = g.k;
+  playFight(f, g.hp, () => {
+    for (const s of ["L", "R"]){ const st = f[s].st, i = s === "L" ? 0 : 1, m = s === "L" ? f.res.mL : f.res.mR, from = s === "L" ? "R" : "L";
+      $("cE" + s).textContent = st ? EL[st.el].n : "không vẽ"; $("cE" + s).style.color = st ? EL[st.el].c : "";
+      $("cP" + s).textContent = st ? (m === KHAC_K ? "khắc ×2" : m === SINH_K ? "được sinh ×1,3" : "×1") + (f.bs[i] ? ", dốc bình ×2" : "") : "–";
+      $("cF" + s).textContent = st ? f.res.tiers.map((tr, j) => TIER_N[j] + " " + (s === "L" ? tr.fL : tr.fR)).join(" · ") : "–";
+      const ev = f[s].ev, inc = f.res.tiers.filter(tr => tr.win === from), nd = inc.filter(tr => tr.dodged).length;
+      $("cN" + s).textContent = !ev ? "không" : !ev.type ? "nét quá ngắn" : evName(ev) + (inc.length ? (nd ? ": né được " + nd + "/" + inc.length + " tầng bay tới" : ": né hụt") : ": không cần dùng"); }
+    setPots(g.pot);
+    if (curK === fk) $("outcome").textContent = outcomeText(f.res);
+  });
+  if (isHost()) later(f.te * 1000 + 1700, () => {
+    if (G.k !== fk) return;
+    const dry = G.pot[0] < 1 && G.pot[1] < 1;
+    if (G.hp[0] <= 0 || G.hp[1] <= 0 || dry || G.n >= MAX_ROUNDS){
+      const w = G.hp[0] === G.hp[1] ? "D" : G.hp[0] > G.hp[1] ? "L" : "R", sc = [G.sc[0] + (w === "L" ? 1 : 0), G.sc[1] + (w === "R" ? 1 : 0)];
+      const fin = G.m >= SERIES || dry;   // hết 10 trận, hoặc cả hai cạn mực thì loạt đấu dừng
+      hostSet({ st: "over", w, dry, sc, fin, sw: fin ? (sc[0] === sc[1] ? "D" : sc[0] > sc[1] ? "L" : "R") : "" });
+    }
+    else hostSet({ st: "draw", n: G.n + 1 });
+  });
+}
+function outcomeText(res){
+  if (!res.any) return "Cả hai chưa kịp vẽ gì. Không ai mất máu.";
+  const me = mySide() === "L" ? res.dmgL : res.dmgR, opp = mySide() === "L" ? res.dmgR : res.dmgL;
+  if (!me && !opp) return "Không ai mất máu hiệp này.";
+  if (me && opp) return "Bạn mất " + me + " máu, đối thủ mất " + opp + " máu.";
+  return me ? "Bạn mất " + me + " máu, đối thủ không mất máu." : "Đối thủ mất " + opp + " máu, bạn không mất máu.";
+}
+function showOver(g){
+  setView("fight"); setHp(g.hp); setPots(g.pot); setScore(g); scene.poses = { L: g.hp[0] <= 0 ? "ko" : "idle", R: g.hp[1] <= 0 ? "ko" : "idle" };
+  const me = mySide(), mine = g.sc[me === "L" ? 0 : 1], theirs = g.sc[me === "L" ? 1 : 0];
+  let t = g.w === "D" ? "Trận " + g.m + " hòa." : g.w === me ? "Bạn thắng trận " + g.m + "." : "Bạn thua trận " + g.m + ".";
+  if (g.dry) t += " Cả hai đã cạn mực nên loạt đấu dừng ở đây.";
+  t += " Tỉ số " + mine + "–" + theirs + ".";
+  if (g.fin) t += g.sw === "D" ? " Loạt đấu hòa." : g.sw === me ? " Bạn thắng cả loạt." : " Bạn thua cả loạt.";
+  $("outcome").textContent = t;
+  $("lab").textContent = "Trận " + g.m + "/" + SERIES; $("clock").textContent = g.fin ? "HẾT" : "KO";
+  banner(g.fin ? (g.sw === "D" ? "Hòa loạt" : g.sw === me ? "Thắng loạt" : "Thua loạt") : g.w === "D" ? "Hòa" : g.w === me ? "Thắng trận" : "Thua trận", 1600);
+  $("overctl").hidden = false; $("again").hidden = $("tolobby").hidden = !isHost();
+  $("again").textContent = g.fin ? "Đấu loạt mới" : "Vào trận " + (g.m + 1);
+  $("overwait").textContent = isHost() ? "" : g.fin ? "Chờ chủ phòng mở loạt mới." : "Chờ chủ phòng vào trận tiếp theo.";
+}
+function thumb(cv, p, side){
+  const c = cv.getContext("2d"), w = cv.width, k = w / 255;
+  c.fillStyle = "#efe6d2"; c.fillRect(0, 0, w, w);
+  c.strokeStyle = side === "L" ? COL.Li : COL.Ri; c.lineWidth = 4; c.lineCap = "round"; c.lineJoin = "round"; c.beginPath();
+  for (const s of p.strokes){ if (s.length === 1){ c.moveTo(s[0][0] * k, s[0][1] * k); c.lineTo(s[0][0] * k + .01, s[0][1] * k); continue; }
+    for (let i = 0; i < s.length; i++) i ? c.lineTo(s[i][0] * k, s[i][1] * k) : c.moveTo(s[i][0] * k, s[i][1] * k); }
+  c.stroke();
+}
+function botShot(pot, left){
+  // Máy chia mực theo số trận còn lại (khoảng 6 hiệp mỗi trận), dao động ngẫu nhiên để khó đoán.
+  const r = Math.random; let B = Math.min(pot, ROUND_INK, Math.max(140, pot / left / 6 * (.5 + r() * 1.3)));
+  // Máy đôi khi để dành thể lực cho né: nhảy, cúi (1 hoặc 2 tầng) hoặc lách.
+  let e = "";
+  if (r() < .35){
+    const lv = r() < .75 ? 1 : 2, d = EV_LV[lv - 1] + 8, kind = Math.floor(r() * 3), need = DOT_COST + EV_COST * d;
+    if (pot >= need + 140){ B = Math.max(60, Math.min(B, ROUND_INK - need, pot - need));
+      e = encode([kind === 0 ? [[128, 250], [128, 250 - d]] : kind === 1 ? [[128, 5], [128, 5 + d]] : [[200, 128], [200 - EV_LV[0] - 8, 128]]]); }
+  }
+  if (B < DOT_COST) return { d: encode([[[128, 128]]]), e: "" };
+  const el = ["kim", "moc", "thuy", "hoa", "tho"][Math.floor(r() * 5)], S = [];
+  const snake = (len, rows, gap, flip) => { const s = [], x0 = 128 - len / 2, y0 = 128 - (rows - 1) * gap / 2;
+    for (let i = 0; i < rows; i++){ const a = [i % 2 ? x0 + len : x0, y0 + i * gap], b = [i % 2 ? x0 : x0 + len, y0 + i * gap]; s.push(flip ? [a[1], a[0]] : a, flip ? [b[1], b[0]] : b); } return s; };
+  if (el === "kim" || el === "moc"){ const len = Math.min(210, Math.max(40, B - DOT_COST)), rows = Math.max(1, Math.min(4, Math.floor((B - DOT_COST) / (len + 22)))); S.push(snake(len, rows, 22, el === "moc")); }
+  else if (el === "tho"){ const side = Math.max(24, Math.min(180, Math.sqrt((B - DOT_COST) * 20))); S.push(snake(side, Math.max(2, Math.round(side / 20) + 1), 20, false)); }
+  else if (el === "thuy"){ const rad = Math.max(34, Math.min(112, (B - DOT_COST) / 6.283)), s = []; for (let i = 0; i <= 28; i++) s.push([128 + Math.cos(i / 28 * 6.283) * rad, 128 + Math.sin(i / 28 * 6.283) * rad]); S.push(s); }
+  else { const len = Math.max(6, (B - 4 * DOT_COST) / 4); for (let i = 0; i < 4; i++){ const cx = 70 + (i % 2) * 116, cy = 70 + Math.floor(i / 2) * 116, a = r() * 3.14; S.push([[cx - Math.cos(a) * len / 2, cy - Math.sin(a) * len / 2], [cx + Math.cos(a) * len / 2, cy + Math.sin(a) * len / 2]]); } }
+  const oy = Math.round((r() - .5) * 110);   // máy đổi tầng bay cao thấp
+  const out = []; let ink = 0;
+  for (const st of S){ const o = []; for (const p of st) p[1] += oy; if (ink + DOT_COST > B) break; ink += DOT_COST;
+    for (const p of st){ const q = [Math.max(0, Math.min(255, Math.round(p[0]))), Math.max(0, Math.min(255, Math.round(p[1])))];
+      if (o.length){ const l = o[o.length - 1], d = Math.sqrt((q[0] - l[0]) ** 2 + (q[1] - l[1]) ** 2); if (ink + d > B) break; ink += d; } o.push(q); }
+    out.push(o); }
+  return { d: encode(out), e };
+}
+
+/* ---------- Phòng chơi (room) ---------- */
+// Bản web công khai (WEB = true): hai máy nối trực tiếp với nhau qua PeerJS, không cần máy chủ riêng.
+// Chủ phòng nhận mã định danh "chuongmuc-<mã phòng>", khách nối thẳng tới đó. Giao diện giống room của Claude:
+// join() trả về { presence, onPeers, leave }, nên phần còn lại của game không phải đổi.
+const WEB = !!window.CM_STANDALONE;
+function peerRoom(){
+  return { join(name, role){ return new Promise((resolve, reject) => {
+    if (typeof window.Peer !== "function") return reject({ code: "no-peerjs" });
+    const hostId = "chuongmuc-" + name, opts = window.CM_PEER_OPTS || {};
+    const peer = role === "h" ? new window.Peer(hostId, opts) : new window.Peer(opts);
+    let pres = {}, settled = false, dead = false, onErr = null;
+    const others = new Map(), hs = new Set();
+    const snap = () => [{ peer: peer.id, isMe: true, sameTab: true, kind: "viewer", presence: pres }]
+      .concat([...others].filter(e => e[1].presence).map(e => ({ peer: e[0], isMe: false, sameTab: false, kind: "viewer", presence: e[1].presence })));
+    let queued = false;   // gộp nhiều thay đổi liên tiếp thành một lần báo, và không gọi lồng nhau
+    const fire = () => { if (dead || queued) return; queued = true; Promise.resolve().then(() => { queued = false; if (dead) return; const peers = snap(); hs.forEach(h => { try { h({ peers }); } catch (_){} }); }); };
+    const send = c => { try { if (c.open) c.send({ t: "p", pres }); } catch (_){} };
+    const wire = c => {
+      others.set(c.peer, { conn: c, presence: null, seen: Date.now() });
+      c.on("open", () => send(c));
+      c.on("data", m => { const o = others.get(c.peer); if (o) o.seen = Date.now(); if (o && m && m.t === "p" && m.pres && typeof m.pres === "object"){ o.presence = m.pres; fire(); } });
+      const gone = () => { if (others.delete(c.peer)) fire(); };
+      c.on("close", gone); c.on("error", gone);
+    };
+    const api = {
+      presence(patch){ const n = Object.assign({}, pres); for (const k in patch){ if (patch[k] === null) delete n[k]; else n[k] = patch[k]; }
+        if (JSON.stringify(n) === JSON.stringify(pres)) return Promise.resolve();   // không đổi gì thì không gửi
+        pres = n; others.forEach(o => send(o.conn)); fire(); return Promise.resolve(); },
+      onPeers(h, e){ hs.add(h); onErr = e || null; fire(); return () => hs.delete(h); },
+      leave(){ dead = true; try { peer.destroy(); } catch (_){} return Promise.resolve(); },
+    };
+    // Nhịp tim: 2 giây gửi một tín hiệu; im lặng quá 8 giây thì coi như máy kia đã rời (đóng trang, mất mạng).
+    const beat = setInterval(() => { if (dead) return clearInterval(beat); const now = Date.now();
+      others.forEach((o, id) => { try { if (o.conn.open) o.conn.send({ t: "k" }); } catch (_){}
+        if (now - o.seen > 8000){ others.delete(id); try { o.conn.close(); } catch (_){} fire(); } }); }, 2000);
+    addEventListener("pagehide", () => { dead = true; try { peer.destroy(); } catch (_){} });
+    const fail = code => { if (settled) return; settled = true; dead = true; try { peer.destroy(); } catch (_){} reject({ code }); };
+    const timer = setTimeout(() => fail("timeout"), 15000);
+    peer.on("open", () => {
+      if (role === "h"){ settled = true; clearTimeout(timer); resolve(api); return; }
+      const c = peer.connect(hostId, { reliable: true, serialization: "json" }); wire(c);
+      c.on("open", () => { if (settled) return; settled = true; clearTimeout(timer); resolve(api); });
+    });
+    peer.on("connection", c => { if (role === "h") wire(c); else try { c.close(); } catch (_){} });
+    peer.on("disconnected", () => { if (!dead) try { peer.reconnect(); } catch (_){} });
+    peer.on("error", e => { const t = (e && e.type) || "error"; if (!settled){ clearTimeout(timer); fail(t); } else if (t === "network" || t === "server-error" || t === "socket-error" || t === "socket-closed"){ /* mất tín hiệu tới máy chủ ghép nối: kết nối trực tiếp đang có vẫn chạy */ } });
+  }); } };
+}
+function getRoom(){
+  if (WEB) return Promise.resolve(peerRoom());
+  if (!getRoom.p) getRoom.p = (async () => {
+    for (let i = 0; i < 30 && !(window.claude && typeof window.claude.use === "function"); i++) await new Promise(r => setTimeout(r, 100));
+    if (!(window.claude && typeof window.claude.use === "function")) return null;
+    try { return await window.claude.use("room"); } catch (_) { return null; }
+  })();
+  return getRoom.p;
+}
+function joinError(e, role){
+  const c = (e && (e.code || e.type)) || "lỗi";
+  if (c === "peer-unavailable") return "Không thấy phòng với mã này. Kiểm tra lại mã, và chắc rằng chủ phòng vẫn đang mở trang.";
+  if (c === "timeout") return role === "g" ? "Không nối được tới chủ phòng. Có thể mạng của một trong hai máy chặn kết nối trực tiếp; thử đổi sang mạng khác." : "Không nối được tới máy chủ ghép nối. Kiểm tra mạng rồi thử lại.";
+  if (c === "browser-incompatible" || c === "no-peerjs") return "Trình duyệt này không hỗ trợ kết nối trực tiếp. Hãy dùng Chrome, Edge, Safari hoặc Firefox bản mới.";
+  return "Không vào được phòng (" + c + "). Thử lại sau giây lát.";
+}
+function newCode(){ const a = "abcdefghjkmnpqrstuvwxyz23456789"; let s = ""; for (let i = 0; i < 4; i++) s += a[Math.floor(Math.random() * a.length)]; return s; }
+function note(t){ $("homenote").textContent = t; }
+
+async function enterRoom(role, code){
+  myNick = cleanNick($("nick").value) || (role === "h" ? "Chủ phòng" : "Khách");
+  try { localStorage.setItem("cm-nick", myNick); } catch (_){}
+  note("Đang kết nối…");
+  const room = await getRoom();
+  if (!room){ note(WEB ? "Không kết nối được phòng chơi. Kiểm tra mạng rồi thử lại. Bạn vẫn luyện tập với máy được." : "Không kết nối được phòng chơi. Trang cần được mở trong Claude khi đã đăng nhập, và người chơi phải được chia sẻ trang này. Bạn vẫn luyện tập với máy được."); return; }
+  let nr;
+  try { nr = await room.join("duel-" + code, role); }
+  catch (e){
+    // Mã vừa tạo trùng với một phòng đang mở: thử mã khác.
+    if (WEB && role === "h" && e && e.code === "unavailable-id" && (enterRoom.tries = (enterRoom.tries || 0) + 1) < 4) return enterRoom("h", newCode());
+    enterRoom.tries = 0; note(joinError(e, role)); return;
+  }
+  enterRoom.tries = 0;
+  epoch++; note("");
+  Object.assign(net, { mode: "room", room, nr, role, code, seat: Date.now() + Math.random(), myPeer: null, oppPeer: null, oppNick: "", oppPresence: null, hostPresence: null, accepted: false, full: false });
+  G = freshG(); curK = -1; lastG = null;
+  $("chipcode").textContent = code.toUpperCase();
+  try { location.hash = "room-" + code; } catch (_){}
+  const base = { role, seat: net.seat, nick: myNick, shot: null, vs: null, g: null };
+  if (role === "h") base.g = JSON.parse(JSON.stringify(G));
+  nr.presence(base).catch(() => {});
+  net.unsub.push(nr.onPeers(onPeers, () => { leaveRoom("Mất kết nối với phòng chơi."); }));
+  applyState(role === "h" ? G : { k: -1, st: "lobby", n: 0, t: 5, hp: [HP_MAX, HP_MAX], pot: [LIFE_INK, LIFE_INK], m: 0, sc: [0, 0] });
+}
+function onPeers(change){
+  if (net.mode !== "room") return;
+  const peers = change.peers || [];
+  const me = peers.find(p => p.isMe && p.sameTab); if (me) net.myPeer = me.peer;
+  const others = peers.filter(p => !(p.isMe && p.sameTab) && p.kind !== "agent" && p.presence && Number.isFinite(p.presence.seat));
+  const bySeat = (a, b) => a.presence.seat - b.presence.seat;
+  const hosts = others.filter(p => p.presence.role === "h").sort(bySeat), guests = others.filter(p => p.presence.role === "g").sort(bySeat);
+  if (net.role === "h" && hosts.length && hosts[0].presence.seat < net.seat){
+    // Trùng mã với một phòng tạo trước: nhường quyền chủ phòng.
+    net.role = "g"; epoch++; G = freshG(); curK = -1; pub({ role: "g", g: null, vs: null });
+  }
+  if (net.role === "h"){
+    let opp = guests.find(p => p.peer === net.oppPeer) || null;
+    if (!opp){
+      const had = net.oppPeer; opp = guests[0] || null;
+      net.oppPeer = opp ? opp.peer : null; if (net.oppPeer !== had) pub({ vs: net.oppPeer });   // chỉ báo khi đối thủ thật sự đổi
+      if (had && G.st !== "lobby"){ epoch++; myShot = null; hostSet({ st: "lobby", n: 0, m: 0, sc: [0, 0], hp: [HP_MAX, HP_MAX] }); banner("Đối thủ rời phòng", 1600); }
+    }
+    net.oppPresence = opp ? opp.presence : null; net.oppNick = opp ? cleanNick(opp.presence.nick) : "";
+    if (G.st === "lobby") renderLobby(); else names();
+    hostCheckOpp();
+  } else {
+    const host = hosts[0] || null, hadHost = !!net.hostPresence;
+    net.hostPresence = host ? host.presence : null; net.oppNick = host ? cleanNick(host.presence.nick) : "";
+    net.oppPeer = host ? host.peer : null;
+    const vs = host && host.presence.vs;
+    net.accepted = !!(host && net.myPeer && vs === net.myPeer); net.full = !!(host && vs && net.myPeer && vs !== net.myPeer);
+    const g = net.accepted && validG(host.presence.g) ? host.presence.g : null;
+    if (g){ if (g.k !== curK) applyState(g); else if (g.st === "lobby") renderLobby(); }
+    else {
+      if (hadHost && !host && lastG && lastG.st !== "lobby") banner("Chủ phòng rời phòng", 1600);
+      if (curK !== -1 || $("v-lobby").hidden){ epoch++; curK = -1; applyState({ k: -1, st: "lobby", n: 0, t: 5, hp: [HP_MAX, HP_MAX], pot: [LIFE_INK, LIFE_INK], m: 0, sc: [0, 0] }); } else renderLobby();
+    }
+  }
+}
+function leaveRoom(msg){
+  epoch++;
+  for (const u of net.unsub) try { u(); } catch (_){}
+  if (net.nr) net.nr.leave().catch(() => {});
+  Object.assign(net, { mode: "none", nr: null, role: null, code: "", oppPeer: null, oppNick: "", oppPresence: null, hostPresence: null, unsub: [], accepted: false, full: false });
+  G = freshG(); curK = -1; lastG = null; pad.open = false;
+  scene.phase = "idle"; scene.fight = null; scene.poses = { L: "idle", R: "idle" }; setHp([HP_MAX, HP_MAX]);
+  $("lab").textContent = "Song đấu"; $("clock").textContent = "VS"; $("clock").classList.remove("hot"); setScore(null);
+  $("roomchip").hidden = true; drawG = null; $("leave").hidden = true;
+  try { history.replaceState(null, "", location.pathname + location.search); } catch (_){}
+  setView("home"); names(); setPots([LIFE_INK, LIFE_INK]); note(msg || "");
+}
+function startPractice(){
+  myNick = cleanNick($("nick").value) || "Bạn"; epoch++;
+  Object.assign(net, { mode: "practice", role: "h", code: "", oppPeer: "bot", oppNick: "Máy" });
+  G = freshG(); curK = -1; applyState(G);
+}
+
+/* ---------- Nút bấm ---------- */
+$("create").addEventListener("click", () => enterRoom("h", newCode()));
+$("join").addEventListener("click", () => {
+  const c = $("code").value.trim().toLowerCase();
+  if (!/^[a-z0-9]{4}$/.test(c)){ note("Mã phòng gồm 4 chữ hoặc số."); $("code").focus(); return; }
+  enterRoom("g", c);
+});
+$("code").addEventListener("keydown", e => { if (e.key === "Enter") $("join").click(); });
+$("practice").addEventListener("click", startPractice);
+$("leave").addEventListener("click", () => leaveRoom(""));
+$("seg").addEventListener("click", e => { const b = e.target.closest("button"); if (!b || !isHost() || G.st !== "lobby") return; hostSet({ t: +b.dataset.t }); });
+function startMatch(){ if (!isHost() || !net.oppPeer) return; epoch++; myShot = null; hostSet({ st: "draw", n: 1, m: 1, sc: [0, 0], fin: false, sw: "", hp: [HP_MAX, HP_MAX], pot: [LIFE_INK, LIFE_INK], ub: [false, false], bs: [false, false], w: "", dry: false }); }
+function nextMatch(){
+  if (!isHost() || !net.oppPeer || G.st !== "over") return;
+  if (G.fin) return startMatch();
+  epoch++; myShot = null; hostSet({ st: "draw", n: 1, m: G.m + 1, hp: [HP_MAX, HP_MAX], ub: [false, false], bs: [false, false], w: "", dry: false });   // bình mực giữ nguyên sang trận sau
+}
+$("start").addEventListener("click", startMatch);
+$("again").addEventListener("click", nextMatch);
+$("tolobby").addEventListener("click", () => { if (isHost()){ epoch++; hostSet({ st: "lobby", n: 0, m: 0, sc: [0, 0], hp: [HP_MAX, HP_MAX] }); } });
+const COPY_LABEL = WEB ? "Chép link mời" : "Chép mã";
+$("copycode").textContent = COPY_LABEL;
+$("copycode").addEventListener("click", () => {
+  const b = $("copycode"), text = WEB ? location.origin + location.pathname + "#room-" + net.code : net.code.toUpperCase();   // bản web: chép cả link để gửi cho bạn
+  navigator.clipboard.writeText(text).then(() => { b.textContent = "Đã chép"; }, () => { b.textContent = "Tự chép mã"; });
+  setTimeout(() => { b.textContent = COPY_LABEL; }, 1500);
+});
+
+/* ---------- Vòng lặp ---------- */
+function loop(now){
+  if (pad.open){
+    const rem = (drawEnd - now) / 1000;
+    if (rem <= 0){ if (drawPhase === 1) startEvade(); else finishDraw(); }
+    else { $("clock").textContent = rem.toFixed(1); $("clock").classList.toggle("hot", drawPhase === 1 && rem <= 3 && drawG.t > 3 || rem <= 1); }
+  }
+  render(now);
+  requestAnimationFrame(loop);
+}
+buildBg(); sizeArena(); setHp([HP_MAX, HP_MAX]); names(); setPots([LIFE_INK, LIFE_INK]);
+addEventListener("resize", sizeArena);
+try { const n = localStorage.getItem("cm-nick"); if (n) $("nick").value = cleanNick(n); } catch (_){}
+function readInvite(){ const m = /^#room-([a-z0-9]{4})$/.exec(location.hash || ""); if (m && net.mode === "none"){ $("code").value = m[1].toUpperCase(); note("Bạn được mời vào phòng " + m[1].toUpperCase() + ". Nhập tên rồi bấm Vào phòng."); } }
+readInvite(); addEventListener("hashchange", readInvite);
+if (!WEB) getRoom();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

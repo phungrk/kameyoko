@@ -42,7 +42,8 @@
   #fuses span{color:var(--text)}
   #primer{font-size:12px;font-weight:700;min-height:18px;line-height:1.35;margin-bottom:6px;color:var(--el,#fff);text-shadow:0 0 12px var(--el,#fff)}
   #snd{position:fixed;top:8px;right:8px;z-index:11;width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:16px;cursor:pointer;padding:0}
-  #stat{top:12px;right:56px;text-align:right;font-size:11px;color:var(--dim);line-height:1.5;font-variant-numeric:tabular-nums}
+  #helpBtn{position:fixed;top:8px;right:52px;z-index:11;width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:16px;font-weight:800;cursor:pointer;padding:0}
+  #stat{top:12px;right:100px;text-align:right;font-size:11px;color:var(--dim);line-height:1.5;font-variant-numeric:tabular-nums}
 
   #cast{bottom:14px;left:50%;transform:translateX(-50%);text-align:center;width:min(380px,56vw)}
   #slots{display:flex;gap:10px;justify-content:center;align-items:center;margin-bottom:6px}
@@ -92,12 +93,35 @@
   #roomMsg b{font-size:30px;letter-spacing:.3em;color:#fff;display:block;margin:6px 0 2px;-webkit-user-select:text;user-select:text}
   .msg{min-height:20px;font-size:13px;color:#ffb38a;margin-top:8px;line-height:1.5}
   #over h1{color:var(--el,#fff);text-shadow:0 0 40px var(--el,#fff)}
+  /* Bảng cheatsheet */
+  #help{place-items:start center;grid-template-columns:minmax(0,1fr);background:rgba(4,6,12,.975);-webkit-user-select:text;user-select:text}
+  #help .box{width:min(1000px,100%);min-width:0;text-align:left;padding:8px 0 48px}
+  #help h1{font-size:clamp(24px,5vw,36px);letter-spacing:.14em;margin-top:44px}
+  #help h2{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--dim);margin:26px 0 10px;font-weight:600}
+  #help p{margin:6px 0 0;text-align:left}
+  .seals{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:10px}
+  .sealCard{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px 10px 12px;text-align:center}
+  #help canvas{display:block;margin:0 auto}
+  .sealCard b{display:block;font-size:16px;margin-top:2px} .sealCard span{font-size:12px;color:var(--dim);line-height:1.4;display:block;margin-top:2px}
+  .tw{overflow-x:auto;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+  table.cs{border-collapse:collapse;width:100%;font-size:13.5px;min-width:660px}
+  .cs th{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);text-align:left;padding:10px 12px;font-weight:600;border-bottom:1px solid var(--line);white-space:nowrap}
+  .cs td{padding:6px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
+  .cs tr:last-child td{border-bottom:0}
+  .cs .nm{font-weight:700;color:var(--c);white-space:nowrap} .cs .nm small{display:block;font-weight:400;color:var(--dim);font-size:11.5px}
+  .cs .ic{font-size:21px;white-space:nowrap} .cs .ic span{opacity:.4;font-size:12px;margin:0 3px}
+  .cs .num{font-variant-numeric:tabular-nums;white-space:nowrap}
+  .cap{font-size:11px;color:var(--dim);text-align:center;height:16px;white-space:nowrap}
+  .two{display:grid;grid-template-columns:300px 1fr;gap:20px;align-items:start}
+  .rules{margin:0;padding-left:18px;line-height:1.7;font-size:14px}
+  .rules b{color:#fff}
+  @media (max-width:760px){ .two{grid-template-columns:1fr} }
 
   @media (max-width:760px){
     #guide{width:168px;padding:8px;top:8px;left:8px}
     #guide h2,#fuses{display:none}
     .row{padding:2px 4px} .row .nm{font-size:12px} .row .nm small{display:none} .row .ch{font-size:14px}
-    #stat{top:6px;right:52px;font-size:10px}
+    #stat{top:6px;right:96px;font-size:10px}
     #op{left:auto;right:8px;transform:none;width:calc(100% - 192px);top:58px}
     #toast{top:30%}
     #cam{width:104px;left:auto;right:8px}
@@ -117,6 +141,7 @@
 <canvas id="stage"></canvas>
 <div id="vig"></div>
 <button id="snd" aria-label="Âm thanh">🔊</button>
+<button id="helpBtn" aria-label="Bảng chiêu và cách kết ấn" title="Bảng chiêu và cách kết ấn">?</button>
 
 <div id="op" class="hud">
   <div class="lbl"><span id="opName">Đối thủ</span><span>Hộ thân: <b id="opAura">—</b></span></div>
@@ -159,8 +184,10 @@
         <input id="code" maxlength="4" placeholder="MÃ" autocomplete="off"><button class="b mode" id="btnJoin">Vào phòng</button></div>
       <div class="msg" id="roomMsg"></div>
     </fieldset>
+    <button class="b" id="btnHelp">📖 Bảng chiêu và cách kết ấn</button>
   </div>
 </div>
+<div id="help" class="screen"><div class="box" id="helpBox"></div></div>
 <div id="over" class="screen">
   <div class="box"><h1 id="overTitle">THẮNG</h1><p id="overSub"></p>
     <div class="btns"><button class="b pri" id="btnAgain">Đấu lại</button><button class="b" id="btnMenu">Về menu</button></div></div>
@@ -245,9 +272,9 @@ function classifySeal(w){
 }
 // Dáng tay dựng sẵn cho từng ấn (dùng ở chế độ phím): cổ tay ở gốc, ngón hướng lên, nhìn từ mu bàn tay
 function synthHand(seal){
-  const st={quyen:[0,0,0,0],chuong:[1,1,1,1],kiem:[1,1,0,0],chi:[1,0,0,0],sung:[1,0,0,1],vong:[2,1,1,1]}[seal]||[1,1,1,1];
+  const st={quyen:[0,0,0,0],chuong:[1,1,1,1],kiem:[1,1,0,0],chi:[1,0,0,0],sung:[1,0,0,1],vong:[2,1,1,1],relax:[2,2,2,2]}[seal]||[1,1,1,1];
   const w=[{x:0,y:0,z:0}], mcp=[[-.03,.09],[-.01,.095],[.01,.09],[.03,.08]], len=[.07,.08,.075,.055];
-  if(seal==='chuong'||!seal){ w[1]={x:-.03,y:.02,z:0}; w[2]={x:-.052,y:.04,z:0}; w[3]={x:-.068,y:.065,z:0}; w[4]={x:-.08,y:.09,z:0}; }
+  if(seal==='chuong'||seal==='relax'||!seal){ w[1]={x:-.03,y:.02,z:0}; w[2]={x:-.052,y:.04,z:0}; w[3]={x:-.068,y:.065,z:0}; w[4]={x:-.08,y:.09,z:0}; }
   else { w[1]={x:-.028,y:.025,z:-.008}; w[2]={x:-.036,y:.052,z:-.022}; w[3]={x:-.02,y:.074,z:-.038}; w[4]={x:-.002,y:.086,z:-.044}; }
   st.forEach((s,f)=>{ const [mx,my]=mcp[f], L=len[f], b=5+f*4; w[b]={x:mx,y:my,z:0};
     if(s===1){ w[b+1]={x:mx,y:my+L*.45,z:0}; w[b+2]={x:mx,y:my+L*.75,z:0}; w[b+3]={x:mx,y:my+L,z:0}; }
@@ -496,7 +523,7 @@ function rigFromCamera(rig, lm, wl){
   _anchor.copy(CAM_POS).addScaledVector(_ndc, HAND_DIST);
   for(let i=0;i<21;i++) rig.tgt[i].set(-(wl[i].x-wl[9].x), -(wl[i].y-wl[9].y), wl[i].z-wl[9].z).multiplyScalar(HAND_SCALE).add(_anchor);
 }
-const SYNTH=Object.fromEntries([...SEAL_KEYS,'rest'].map(k=>[k,synthHand(k==='rest'?null:k)]));
+const SYNTH=Object.fromEntries([...SEAL_KEYS,'rest','relax'].map(k=>[k,synthHand(k==='rest'?null:k)]));
 function rigFromKeys(rig, t){
   const w=SYNTH[S.keySeal||'rest'], c=Math.cos(-.22), s=Math.sin(-.22);
   _anchor.set(Math.min(.95,camera.aspect*.75)+Math.sin(t*1.3)*.03, .62+Math.sin(t*1.9)*.03, 4.05);
@@ -858,7 +885,8 @@ let last=performance.now();
 function loop(now){
   requestAnimationFrame(loop);
   if(window.__paused) return;
-  const dt=Math.min(.05,(now-last)/1000); last=now;
+  const dt=Math.max(0,Math.min(.05,(now-last)/1000)); last=now;   // mốc thời gian khung đầu có thể đi trước đồng hồ
+  if(helpOpen){ helpTick(dt); if(!(S.kind==='room' && (S.phase==='fight'||S.phase==='count'))) return; }
   step(dt, now); composer.render();
   frames++;
   if(now-fpsClock>3000){ frames=0; fpsClock=now; }             // vừa quay lại tab: bỏ mẫu đo này
@@ -951,10 +979,105 @@ $('btnJoin').onclick=async()=>{
   room.peer.on('error',peerErr);
 };
 
+/* ================= Bảng cheatsheet + hoạt hình kết ấn ================= */
+const TIPS={quyen:'Nắm chặt cả bàn tay',chuong:'Xoè thẳng 5 ngón',kiem:'Duỗi ngón trỏ và ngón giữa',chi:'Chỉ duỗi ngón trỏ',sung:'Duỗi ngón trỏ và ngón út',vong:'Chạm đầu ngón cái vào ngón trỏ, ba ngón kia duỗi'};
+const NOTE={hoa:'Một cầu lửa, cân bằng',thuy:'Một lõi nước xoáy',moc:'5 gai bắn liên tiếp',kim:'3 lưỡi, bay nhanh nhất',tho:'Một tảng đá, mạnh nhất và chậm nhất'};
+const helpAnims=[]; let helpOpen=false, helpBuilt=false;
+const A_TR=.35, A_HOLD=.85, A_FLASH=.8;
+const chainIcons=keys=>keys.map(k=>SEALS[k].icon).join('<span>→</span>');
+const cv=(anim,w=96,h=104)=>`<canvas data-anim="${anim}" width="${w*2}" height="${h*2}" style="width:${w}px;height:${h}px"></canvas><div class="cap"></div>`;
+function buildHelp(){
+  helpBuilt=true;
+  const dmg=(el,f)=>volley(el,f).reduce((a,o)=>a+o.dmg,0), fly=el=>volley(el)[0].dur.toFixed(2).replace('.',',');
+  const beatenBy=el=>EL_KEYS.find(k=>EL[k].beats===el);
+  // sơ đồ ngũ hành: nét liền = khắc, nét đứt = sinh
+  const order=['moc','hoa','tho','kim','thuy'], pt=i=>{ const a=(-90+i*72)*Math.PI/180; return [150+Math.cos(a)*108, 150+Math.sin(a)*108]; };
+  const edge=(i,j,cls,col)=>{ const [x1,y1]=pt(i),[x2,y2]=pt(j), d=Math.hypot(x2-x1,y2-y1), ux=(x2-x1)/d, uy=(y2-y1)/d;
+    return `<line x1="${x1+ux*27}" y1="${y1+uy*27}" x2="${x2-ux*33}" y2="${y2-uy*33}" stroke="${col}" class="${cls}" marker-end="url(#ah-${cls})"/>`; };
+  const wheel=`<svg viewBox="0 0 300 300" width="300" height="300" role="img" aria-label="Vòng ngũ hành: khắc và sinh">
+    <defs><marker id="ah-k" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#e9edf5"/></marker>
+    <marker id="ah-s" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6f7a90"/></marker>
+    <style>.k{stroke-width:2.2}.s{stroke-width:1.4;stroke-dasharray:4 4}</style></defs>
+    ${order.map((_,i)=>edge(i,(i+1)%5,'s','#6f7a90')).join('')}${order.map((_,i)=>edge(i,(i+2)%5,'k','#e9edf5')).join('')}
+    ${order.map((k,i)=>{ const [x,y]=pt(i); return `<circle cx="${x}" cy="${y}" r="24" fill="var(${EL[k].css})"/><text x="${x}" y="${y+5}" text-anchor="middle" font-size="14" font-weight="800" fill="#0a0d16">${EL[k].name}</text>`; }).join('')}</svg>`;
+  $('helpBox').innerHTML = `
+    <button class="b" id="helpClose" style="position:fixed;top:8px;left:12px;z-index:2;background:#0a0d16;padding:8px 16px">✕ Đóng</button>
+    <h1>BẢNG CHIÊU</h1>
+    <p>Bàn tay trong hình là góc nhìn của chính mình, giống cánh tay trong trận. Vòng tròn nhỏ ở góc là thời gian giữ ấn: đầy vòng thì ấn được tính.</p>
+    <h2>1 · Sáu ấn tay</h2>
+    <div class="seals">${SEAL_KEYS.map((k,i)=>`<div class="sealCard">${cv('seal:'+k,120,128).replace('<div class="cap"></div>','<div class="cap" hidden></div>')}<b>${SEALS[k].icon} ${SEALS[k].name}</b><span>${TIPS[k]}${S.input!=='camera'?` · phím ${i+1}`:''}</span></div>`).join('')}</div>
+    <h2>2 · Năm chiêu và khiên · giữ ấn 1 rồi đổi sang ấn 2</h2>
+    <div class="tw"><table class="cs"><thead><tr><th>Minh hoạ</th><th>Chiêu</th><th>Kết ấn</th><th>Khắc</th><th>Bị khắc</th><th>Sát thương</th><th>Thời gian bay</th><th>Đặc điểm</th></tr></thead><tbody>
+    ${EL_KEYS.map(k=>{ const e=EL[k]; return `<tr style="--c:var(${e.css})"><td>${cv('spell:'+k)}</td><td class="nm">${cap(e.spell)}<small>hệ ${e.name}</small></td><td class="ic">${chainIcons(e.chain)}</td>
+      <td>${EL[e.beats].name}</td><td>${EL[beatenBy(k)].name}</td><td class="num">${dmg(k)}</td><td class="num">${fly(k)} giây</td><td>${NOTE[k]}</td></tr>`; }).join('')}
+    <tr style="--c:#9fd8ff"><td>${cv('shield')}</td><td class="nm">Khiên<small>phòng thủ</small></td><td class="ic">${chainIcons(SHIELD_CHAIN)}</td><td>—</td><td>—</td><td class="num">giảm 75%</td><td class="num">${String(SHIELD_DUR).replace('.',',')} giây</td><td>Tốn ${COST_SHIELD} thể lực</td></tr>
+    </tbody></table></div>
+    <h2>3 · Chiêu hợp · hai chiêu tương sinh trong ${COMBO_WINDOW} giây</h2>
+    <div class="tw"><table class="cs"><thead><tr><th>Minh hoạ</th><th>Chiêu hợp</th><th>Chiêu 1 → chiêu 2</th><th>Bốn ấn liên tiếp</th><th>Sát thương</th><th>Tính là hệ</th></tr></thead><tbody>
+    ${['moc','hoa','tho','kim','thuy'].map(k=>{ const a=FUSE[k].from; return `<tr style="--c:var(${EL[k].css})"><td>${cv('fuse:'+k)}</td><td class="nm">${cap(FUSE[k].name)}<small>${EL[a].name} sinh ${EL[k].name}</small></td>
+      <td>${cap(EL[a].spell)} → ${cap(EL[k].spell)}</td><td class="ic">${chainIcons([...EL[a].chain,...EL[k].chain])}</td><td class="num">${dmg(k)} → ${dmg(k,true)}</td><td>${EL[k].name}</td></tr>`; }).join('')}
+    </tbody></table></div>
+    <h2>4 · Vòng ngũ hành và luật đấu</h2>
+    <div class="two"><div style="text-align:center">${wheel}<div class="cap" style="height:auto;white-space:normal">Mũi tên liền: khắc · mũi tên đứt: sinh</div></div>
+    <ul class="rules">
+      <li><b>Giữ ấn:</b> mỗi ấn phải giữ khoảng 0,3 giây mới được tính. Chuỗi hai ấn phải xong trong ${SEQ_TTL} giây.</li>
+      <li><b>Thể lực:</b> tối đa ${CHAKRA_MAX}, mỗi chiêu tốn ${COST_SPELL}, khiên tốn ${COST_SHIELD}, hồi ${CHAKRA_REGEN} mỗi giây.</li>
+      <li><b>Hộ thân:</b> hệ của chiêu vừa ra là hệ hộ thân của mình. Bị chiêu khắc hệ đó đánh trúng thì chịu thêm 50%, bị chiêu yếu thế đánh thì chỉ chịu 60%.</li>
+      <li><b>Phá chiêu:</b> ra chiêu khắc hệ chiêu đang bay tới thì chiêu đó tan giữa đường.</li>
+      <li><b>Đọc đối thủ:</b> khi đối thủ giữ ấn 1, trên đầu họ hiện ấn đó. Thấy chữ CHIÊU HỢP thì dựng khiên hoặc phá chiêu.</li>
+      <li><b>Máu:</b> mỗi bên ${HP_MAX}. Ai hết trước thì thua.</li>
+    </ul></div>`;
+  $('helpClose').onclick=closeHelp;
+  $('helpBox').querySelectorAll('canvas[data-anim]').forEach((c,i)=>{
+    const [kind,arg]=c.dataset.anim.split(':'); let poses, hex='#9fd8ff', mix=null, final='';
+    if(kind==='seal'){ poses=[arg]; }
+    else if(kind==='spell'){ poses=EL[arg].chain; hex=cssVar(arg); final=cap(EL[arg].spell)+'!'; }
+    else if(kind==='shield'){ poses=SHIELD_CHAIN; final='Khiên!'; }
+    else { const a=FUSE[arg].from; poses=[...EL[a].chain,...EL[arg].chain]; hex=cssVar(arg); mix=cssVar(a); final=cap(FUSE[arg].name)+'!'; }
+    helpAnims.push({ctx:c.getContext('2d'), capEl:c.nextElementSibling, poses, hex, mix, final, kind, t:i*.23, cap:null, buf:Array.from({length:21},()=>({x:0,y:0,z:0}))});
+  });
+}
+function lerpPose(a,b,k,out){ const e=k*k*(3-2*k); for(let i=0;i<21;i++){ out[i].x=a[i].x+(b[i].x-a[i].x)*e; out[i].y=a[i].y+(b[i].y-a[i].y)*e; out[i].z=a[i].z+(b[i].z-a[i].z)*e; } return out; }
+function drawHand2D(c, pts, hex, glow, mix, holdP){
+  const w=c.canvas.width, h=c.canvas.height, sc=h/.245, ca=Math.cos(.5), sa=Math.sin(.5), cb=Math.cos(-.28), sb=Math.sin(-.28);
+  const Q=pts.map(p=>{ const x=p.x*ca+p.z*sa, z0=-p.x*sa+p.z*ca; return {x:w*.5+x*sc, y:h*.9-(p.y*cb-z0*sb)*sc, z:p.y*sb+z0*cb}; });   // xoay nhẹ để thấy chiều sâu
+  c.clearRect(0,0,w,h); c.lineCap='round'; c.lineJoin='round';
+  if(glow>0){ const g=c.createRadialGradient(Q[9].x,Q[9].y,0,Q[9].x,Q[9].y,h*.62); g.addColorStop(0,hex); g.addColorStop(1,'transparent');
+    c.globalAlpha=glow*.55; c.fillStyle=g; c.fillRect(0,0,w,h); c.globalAlpha=1; }
+  c.strokeStyle='#2a3350'; c.lineWidth=sc*.05; c.beginPath(); c.moveTo(Q[0].x,Q[0].y); c.lineTo(Q[0].x+sc*.012,h+20); c.stroke();          // cẳng tay
+  c.fillStyle='#35415f'; c.beginPath(); [0,1,5,9,13,17].forEach((j,i)=>i?c.lineTo(Q[j].x,Q[j].y):c.moveTo(Q[j].x,Q[j].y)); c.closePath(); c.fill();
+  const lit=glow>0?hex:'#6475a6';
+  BONES.map(([a,b])=>({a,b,z:Q[a].z+Q[b].z})).sort((u,v)=>u.z-v.z).forEach(({a,b})=>{                                                   // xương xa vẽ trước
+    c.strokeStyle = a===0||b-a===4 ? '#4a587f' : lit; c.lineWidth=sc*(a===0||b-a===4?.02:.017);
+    c.beginPath(); c.moveTo(Q[a].x,Q[a].y); c.lineTo(Q[b].x,Q[b].y); c.stroke(); });
+  for(let i=0;i<21;i++){ c.fillStyle = i%4===0&&i ? '#fff' : '#aab8e0'; c.beginPath(); c.arc(Q[i].x,Q[i].y,sc*(i%4===0&&i?.0075:.0095),0,7); c.fill(); }
+  if(glow>0){ c.globalAlpha=glow; c.strokeStyle=mix||hex; c.lineWidth=sc*.008; c.beginPath(); c.arc(Q[9].x,Q[9].y,h*(.12+.4*(1-glow)),0,7); c.stroke(); c.globalAlpha=1; }
+  if(holdP>0){ const r=h*.06, x=w-r*1.7, y=r*1.7; c.strokeStyle='rgba(255,255,255,.18)'; c.lineWidth=r*.36; c.beginPath(); c.arc(x,y,r,0,7); c.stroke();
+    c.strokeStyle=holdP>=1?'#3ee08a':'#fff'; c.beginPath(); c.arc(x,y,r,-Math.PI/2,-Math.PI/2+Math.PI*2*Math.min(1,holdP)); c.stroke(); }
+}
+function helpTick(dt){
+  for(const a of helpAnims){
+    a.t=Math.max(0,a.t+dt); const n=a.poses.length, seg=A_TR+A_HOLD, cyc=n*seg+(a.final?A_FLASH:0)+A_TR, t=a.t%cyc, i=Math.floor(t/seg);
+    let glow=0, holdP=0, capTxt='', pose;
+    if(i<n){ const u=t-i*seg, k=a.poses[i]; pose=lerpPose(SYNTH[i?a.poses[i-1]:'relax'], SYNTH[k], Math.min(1,u/A_TR), a.buf);
+      if(u>=A_TR){ holdP=(u-A_TR)/.3; if(a.kind!=='seal') capTxt=`${SEALS[k].icon} ${SEALS[k].name}`; } }
+    else { const u=t-n*seg, lastP=SYNTH[a.poses[n-1]];
+      if(a.final && u<A_FLASH){ pose=lastP; glow=Math.sin(Math.PI*Math.min(1,u/A_FLASH*1.15)); glow=Math.max(.05,glow); capTxt=a.final; }
+      else pose=lerpPose(lastP, SYNTH.relax, Math.min(1,(u-(a.final?A_FLASH:0))/A_TR), a.buf); }
+    drawHand2D(a.ctx, pose, a.hex, glow, a.mix, holdP);
+    if(capTxt!==a.cap){ a.cap=capTxt; a.capEl.textContent=capTxt; a.capEl.style.color=glow>0?a.hex:''; }
+  }
+}
+function openHelp(){ if(!helpBuilt) buildHelp(); helpOpen=true; $('help').style.display='grid'; $('help').scrollTop=0; try{ history.replaceState(null,'','#huong-dan'); }catch(e){} }
+function closeHelp(){ helpOpen=false; $('help').style.display='none'; try{ history.replaceState(null,'',location.pathname+location.search); }catch(e){} }
+$('btnHelp').onclick=openHelp; $('helpBtn').onclick=()=>helpOpen?closeHelp():openHelp();
+addEventListener('keydown',e=>{ if(e.key==='Escape' && helpOpen) closeHelp(); });
+if(location.hash==='#huong-dan') openHelp();
+
 refreshSeqHud();
 window.__game={S,commit,feedSeal,step,recv,beginMatch,classifySeal,synthHand,shots,render:()=>composer.render(),
   attachLink(fn){ S.kind='room'; link=fn; }, setInput,
-  setQuality, quality:()=>qual, AU, SFX, FUSE,
+  setQuality, quality:()=>qual, AU, SFX, FUSE, helpTick, openHelp,
   setHands(h){ hands=h; S.handSeen=h.length>0; h.forEach((x,i)=>rigFromCamera(rigs[i],x.lm,x.wl)); }};
 requestAnimationFrame(loop);
 </script>

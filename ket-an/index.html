@@ -33,7 +33,8 @@
   .row .ch{font-size:18px;white-space:nowrap}
   .row .ch span{opacity:.35;font-size:12px;margin:0 2px}
   .row.next{border-color:var(--c);background:rgba(255,255,255,.06)}
-  #stat{top:12px;right:12px;text-align:right;font-size:11px;color:var(--dim);line-height:1.5;font-variant-numeric:tabular-nums}
+  #snd{position:fixed;top:8px;right:8px;z-index:11;width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:16px;cursor:pointer;padding:0}
+  #stat{top:12px;right:56px;text-align:right;font-size:11px;color:var(--dim);line-height:1.5;font-variant-numeric:tabular-nums}
 
   #cast{bottom:14px;left:50%;transform:translateX(-50%);text-align:center;width:min(380px,56vw)}
   #slots{display:flex;gap:10px;justify-content:center;align-items:center;margin-bottom:6px}
@@ -88,7 +89,7 @@
     #guide{width:168px;padding:8px;top:8px;left:8px}
     #guide h2{display:none}
     .row{padding:2px 4px} .row .nm{font-size:12px} .row .nm small{display:none} .row .ch{font-size:14px}
-    #stat{top:6px;right:8px;font-size:10px}
+    #stat{top:6px;right:52px;font-size:10px}
     #op{left:auto;right:8px;transform:none;width:calc(100% - 192px);top:58px}
     #toast{top:30%}
     #cam{width:104px;left:auto;right:8px}
@@ -107,6 +108,7 @@
 <body class="menu">
 <canvas id="stage"></canvas>
 <div id="vig"></div>
+<button id="snd" aria-label="Âm thanh">🔊</button>
 
 <div id="op" class="hud">
   <div class="lbl"><span id="opName">Đối thủ</span><span>Hộ thân: <b id="opAura">—</b></span></div>
@@ -274,12 +276,91 @@ function floatText(x,y,html,elKey){
   const d=document.createElement('div'); d.className='dmg'; if(elKey) d.style.setProperty('--el',cssVar(elKey));
   d.style.left=x+'px'; d.style.top=y+'px'; d.innerHTML=html; document.body.appendChild(d); setTimeout(()=>d.remove(),900);
 }
-let ac=null;
-function tone(f0,f1,dur,type='sine',vol=.15){
-  if(!ac) return; const t=ac.currentTime, o=ac.createOscillator(), g=ac.createGain();
-  o.type=type; o.frequency.setValueAtTime(f0,t); o.frequency.exponentialRampToValueAtTime(f1,t+dur);
-  g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(.001,t+dur);
-  o.connect(g).connect(ac.destination); o.start(t); o.stop(t+dur);
+/* ================= Âm thanh: tổng hợp bằng Web Audio, không dùng file ================= */
+const AU={ctx:null,out:null,sfx:null,mus:null,noise:null,mode:0,timer:null,next:0,beat:0,drone:[]};
+try{ AU.mode=Math.min(2,Math.max(0,+(localStorage.getItem('ketan-sound')||0)||0)); }catch(e){}
+function audioInit(){
+  if(AU.ctx){ if(AU.ctx.state==='suspended') AU.ctx.resume(); return; }
+  try{
+    const c=AU.ctx=new (window.AudioContext||window.webkitAudioContext)();
+    const comp=c.createDynamicsCompressor(); comp.connect(c.destination);
+    AU.out=c.createGain(); AU.out.connect(comp);
+    AU.sfx=c.createGain(); AU.sfx.connect(AU.out); AU.mus=c.createGain(); AU.mus.connect(AU.out);
+    const b=AU.noise=c.createBuffer(1,c.sampleRate*2,c.sampleRate), d=b.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1;
+    applySound();
+  }catch(e){ AU.ctx=null; }
+}
+function applySound(){                       // 0 = bật hết, 1 = tắt nhạc, 2 = tắt tiếng
+  const b=$('snd'); b.textContent=['🔊','🎵','🔇'][AU.mode]; b.style.opacity=AU.mode===1?.55:1;
+  b.title=['Âm thanh: bật hết (bấm để tắt nhạc)','Âm thanh: chỉ hiệu ứng (bấm để tắt hết)','Âm thanh: tắt (bấm để bật)'][AU.mode];
+  if(!AU.ctx) return; const t=AU.ctx.currentTime;
+  AU.sfx.gain.setTargetAtTime(AU.mode===2?0:.9,t,.02); AU.mus.gain.setTargetAtTime(AU.mode===0?.5:0,t,.05);
+}
+$('snd').onclick=()=>{ AU.mode=(AU.mode+1)%3; try{ localStorage.setItem('ketan-sound',AU.mode); }catch(e){} audioInit(); applySound(); };
+addEventListener('pointerdown',audioInit,{once:true});
+function osc(type,f0,f1,dur,vol,o={}){      // một tiếng có cao độ trượt từ f0 tới f1
+  const c=AU.ctx; if(!c) return; const t=c.currentTime+(o.delay||0), n=c.createOscillator(), g=c.createGain();
+  n.type=type; n.frequency.setValueAtTime(f0,t); if(f1!==f0) n.frequency.exponentialRampToValueAtTime(Math.max(1,f1),t+dur);
+  g.gain.setValueAtTime(.0001,t); g.gain.exponentialRampToValueAtTime(vol,t+(o.attack||.006)); g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  n.connect(g).connect(o.dest||AU.sfx); n.start(t); n.stop(t+dur+.02);
+}
+function hiss(ftype,f0,f1,dur,vol,o={}){     // tiếng ồn qua bộ lọc: gió, nước, tia lửa
+  const c=AU.ctx; if(!c) return; const t=c.currentTime+(o.delay||0), src=c.createBufferSource(), f=c.createBiquadFilter(), g=c.createGain();
+  src.buffer=AU.noise; src.loop=true; f.type=ftype; f.Q.value=o.q||1; f.frequency.setValueAtTime(f0,t); f.frequency.exponentialRampToValueAtTime(Math.max(20,f1),t+dur);
+  g.gain.setValueAtTime(.0001,t); g.gain.exponentialRampToValueAtTime(vol,t+(o.attack||.01)); g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  src.connect(f).connect(g).connect(o.dest||AU.sfx); src.start(t,Math.random()); src.stop(t+dur+.02);
+}
+const SFX={
+  seal(){ osc('triangle',700,1050,.07,.12); hiss('highpass',3000,5000,.03,.05); },
+  deny(){ osc('square',170,110,.18,.06); },
+  beep(){ osc('triangle',440,440,.12,.14); },
+  gong(){ osc('sine',196,190,1.6,.3); osc('sine',294,290,1.2,.14); osc('sine',523,515,.7,.06); hiss('bandpass',900,400,.5,.08,{q:2}); },
+  shield(){ osc('sine',320,960,.3,.14); osc('triangle',640,1920,.3,.05); hiss('highpass',2500,6000,.35,.04); },
+  clash(){ hiss('highpass',5000,1200,.3,.18); osc('square',1400,300,.22,.07); osc('sine',2100,900,.3,.08); },
+  cast(el,far){ const v=far?.45:1;
+    if(el==='hoa'){ hiss('lowpass',300,2600,.55,.4*v,{attack:.08}); osc('sawtooth',120,70,.5,.16*v); }                       // lửa bùng
+    else if(el==='thuy'){ hiss('bandpass',2200,500,.65,.28*v,{q:3,attack:.05}); osc('sine',520,240,.5,.1*v); }               // nước cuộn
+    else if(el==='moc'){ for(let i=0;i<5;i++){ osc('triangle',480+i*70,300+i*40,.12,.11*v,{delay:i*.08}); hiss('highpass',2500,4000,.05,.05*v,{delay:i*.08}); } }   // 5 gai bật
+    else if(el==='kim'){ for(let i=0;i<3;i++){ osc('square',1760,1700,.25,.035*v,{delay:i*.1}); osc('sine',2637,2600,.35,.06*v,{delay:i*.1}); hiss('highpass',6000,3000,.12,.07*v,{delay:i*.1}); } }  // 3 lưỡi rít
+    else { osc('sine',85,42,.8,.32*v,{attack:.03}); hiss('lowpass',260,90,.8,.22*v,{attack:.05}); } },                         // đá rền
+  impact(el,big){ const v=big?1:.5;
+    osc('sine',big?150:260,40,big?.4:.18,.3*v);
+    if(el==='hoa') hiss('bandpass',1800,300,.45,.2*v,{q:.7});
+    else if(el==='thuy') hiss('bandpass',1400,250,.5,.26*v,{q:2});
+    else if(el==='moc'){ osc('triangle',330,160,.1,.12); hiss('highpass',2000,900,.08,.08); }
+    else if(el==='kim'){ osc('sine',1244,1230,.5,.09); osc('sine',1865,1850,.4,.06); osc('sine',2794,2760,.3,.04); }
+    else { hiss('lowpass',300,60,.7,.3*v); osc('sine',70,32,.7,.3*v); } },
+  hurt(blocked){ if(blocked){ osc('sine',1320,1100,.25,.12); osc('sine',180,90,.15,.15); }
+    else { osc('sawtooth',160,45,.35,.2); hiss('lowpass',900,120,.35,.25); } },
+  explode(){ osc('sine',110,28,1.0,.4); hiss('lowpass',2500,80,1.1,.35); osc('sawtooth',90,30,.7,.12); },
+  win(){ [392,523,659,784,1047].forEach((f,i)=>osc('triangle',f,f,.35,.14,{delay:i*.11})); },
+  lose(){ [392,330,262,196].forEach((f,i)=>osc('triangle',f,f*.97,.45,.13,{delay:i*.16})); },
+};
+// Nhạc nền trận đấu: tiếng trầm ngân, nhịp trống và giai điệu ngũ cung La thứ, tự soạn theo nhịp
+const SCALE=[220,261.6,293.7,329.6,392,440,523.3,587.3];
+const MOTIF=[0,-1,2,-1,3,2,-1,4, 3,-1,2,-1,0,-1,1,-1];
+function musicStart(){
+  const c=AU.ctx; if(!c||AU.timer) return; const t=c.currentTime; AU.next=t+.1; AU.beat=0;
+  AU.drone=[110,110.6,165].map(fq=>{ const n=c.createOscillator(), lp=c.createBiquadFilter(), g=c.createGain();
+    n.type='sawtooth'; n.frequency.value=fq; lp.type='lowpass'; lp.frequency.value=300; g.gain.value=0; g.gain.setTargetAtTime(.05,t,.8);
+    n.connect(lp).connect(g).connect(AU.mus); n.start(); return {n,g}; });
+  AU.timer=setInterval(musicTick,90);
+}
+function musicStop(){
+  if(!AU.timer) return; clearInterval(AU.timer); AU.timer=null; const t=AU.ctx.currentTime;
+  for(const d of AU.drone){ d.g.gain.setTargetAtTime(0,t,.25); d.n.stop(t+1.5); } AU.drone=[];
+}
+function musicTick(){
+  const c=AU.ctx, stepLen=60/104/2; if(AU.next<c.currentTime) AU.next=c.currentTime+.05;
+  while(AU.next<c.currentTime+.25){
+    const b=AU.beat%16, bar=Math.floor(AU.beat/16), o={dest:AU.mus,delay:AU.next-c.currentTime};
+    const tense=S.phase==='fight' && (S.me.hp<HP_MAX*.35 || S.op.hp<S.op.max*.35);     // ai sắp thua thì nhạc dồn dập hơn
+    if(b%8===0||b===6||b===11) osc('sine',95,42,.28,.5,o);
+    if(b%4===2) hiss('bandpass',1800,1200,.09,.12,{...o,q:1.5});
+    if(tense && b%2===1) hiss('highpass',7000,7000,.03,.05,o);
+    const m=MOTIF[b]; if(m>=0 && (bar%4!==3 || b<8)){ const fq=SCALE[(m+[0,0,2,1][bar%4])%SCALE.length]; osc('triangle',fq,fq,.5,.1,o); osc('sine',fq*2,fq*2,.3,.03,o); }
+    AU.next+=stepLen; AU.beat++;
+  }
 }
 
 /* ================= Cảnh 3D ================= */
@@ -488,7 +569,7 @@ class Shot{
     shock(p,c,(this.big?4.5:2.2)*(near?.5:1));
     flash.position.copy(p); flash.color.setHex(c); flash.intensity=Math.max(flash.intensity,this.big?60:25);
     shake=Math.max(shake,(this.big?(this.el==='tho'?.42:.28):.12)*(near?1.4:1));
-    tone(this.big?150:320, 40, this.big?.35:.16, 'sine', this.big?.3:.14);
+    if(!this.incoming) SFX.impact(this.el,this.big);
     if(this.incoming) onIncomingImpact(this,p); else onOutgoingImpact(this,p);
   }
 }
@@ -505,7 +586,7 @@ function commit(seal){
   if(S.phase!=='fight') return;
   if(S.seq && S.T-S.seqAt>SEQ_TTL) S.seq=null;
   if(S.seq===seal){ S.seqAt=S.T; return; }
-  tone(620,900,.07,'triangle',.07);
+  SFX.seal();
   if(S.seq===SHIELD_CHAIN[0] && seal===SHIELD_CHAIN[1]){ S.seq=null; refreshSeqHud(); send({t:'seal',s:null}); shield(); return; }
   const el = S.seq && EL_KEYS.find(k=>EL[k].chain[0]===S.seq && EL[k].chain[1]===seal);
   if(el){ S.seq=null; refreshSeqHud(); cast(el); return; }
@@ -514,20 +595,20 @@ function commit(seal){
 }
 function cast(el){
   const me=S.me;
-  if(me.chakra<COST_SPELL){ toast('THIẾU THỂ LỰC'); tone(180,120,.2,'square',.06); send({t:'seal',s:null}); return; }
+  if(me.chakra<COST_SPELL){ toast('THIẾU THỂ LỰC'); SFX.deny(); send({t:'seal',s:null}); return; }
   me.chakra-=COST_SPELL; me.aura=el; auraHud('meAura',el);
-  toast(EL[el].spell, el); tone(240,80,.4,'sawtooth',.1);
+  toast(EL[el].spell, el); SFX.cast(el);
   burst(handWorld,EL[el].color,40,3,.5,.35);
   // phá chiêu: chiêu của mình khắc hệ chiêu đang bay tới thì chiêu đó tan
   const ids=new Set(); for(const s of shots) if(s.incoming && !s.dead && EL[el].beats===s.el){ s.kill(); ids.add(s.id); }
-  if(ids.size){ floatText(innerWidth/2, innerHeight*.42, 'PHÁ CHIÊU', el); send({t:'cancel',ids:[...ids]}); }
+  if(ids.size){ floatText(innerWidth/2, innerHeight*.42, 'PHÁ CHIÊU', el); SFX.clash(); send({t:'cancel',ids:[...ids]}); }
   const id=++castId; launch(el,id,false); send({t:'cast',el,id});
   if(S.kind==='bot') botOnPlayerCast();
 }
 function shield(){
   const me=S.me;
-  if(me.chakra<COST_SHIELD){ toast('THIẾU THỂ LỰC'); return; }
-  me.chakra-=COST_SHIELD; me.shieldUntil=S.T+SHIELD_DUR; toast('KHIÊN'); tone(300,600,.25,'triangle',.12); send({t:'shield'});
+  if(me.chakra<COST_SHIELD){ toast('THIẾU THỂ LỰC'); SFX.deny(); return; }
+  me.chakra-=COST_SHIELD; me.shieldUntil=S.T+SHIELD_DUR; toast('KHIÊN'); SFX.shield(); send({t:'shield'});
 }
 function resolveHit(v,el,base){
   let m=1, tag='';
@@ -537,7 +618,7 @@ function resolveHit(v,el,base){
 }
 function onIncomingImpact(shot){
   if(S.phase!=='fight') return;
-  const r=resolveHit(S.me,shot.el,shot.dmg);
+  const r=resolveHit(S.me,shot.el,shot.dmg); SFX.impact(shot.el,shot.big); SFX.hurt(r.tag==='ĐỠ');
   const v=$('vig'); v.style.setProperty('--el',cssVar(shot.el)); v.animate([{opacity:r.tag==='ĐỠ'?.35:.85},{opacity:0}],{duration:450});
   floatText(innerWidth/2+rnd(-50,50), innerHeight*.62, '−'+r.dmg+(r.tag?`<small>${r.tag}</small>`:''), shot.el);
   send({t:'hit',id:shot.id,el:shot.el,dmg:r.dmg,tag:r.tag,hp:S.me.hp});
@@ -556,7 +637,7 @@ function showOpHit(dmg,tag,el,p){
 function opDown(){
   const c=opCenter(), hex=S.op.aura?EL[S.op.aura].color:0xffffff;
   burst(c,hex,320,13,1.3,.8,4); burst(c,0xffffff,80,7,.6,.6); shock(c,0xffffff,8);
-  shake=.5; flash.position.copy(c); flash.intensity=120; tone(90,30,.7,'sawtooth',.25);
+  shake=.5; flash.position.copy(c); flash.intensity=120; SFX.explode();
   if(S.kind==='bot' && BOTS[S.bot].passive){ S.op.down=1.4; body.visible=false; S.ko++; $('statKo').textContent='Hạ bia: '+S.ko; }
   else endMatch(true);
 }
@@ -576,11 +657,11 @@ function recv(m){
   if(S.phase!=='fight') return;
   if(m.t==='seal'){ op.seal=m.s; }
   else if(m.t==='cast'){ op.aura=m.el; op.seal=null; op.say=EL[m.el].spell; op.sayUntil=S.T+.9; foeCast=1; auraHud('opAura',m.el);
-    burst(opCenter(),EL[m.el].color,30,3,.5,.4); tone(200,70,.35,'sawtooth',.07); launch(m.el,m.id,true); }
-  else if(m.t==='shield'){ op.shieldUntil=S.T+SHIELD_DUR; op.seal=null; }
+    burst(opCenter(),EL[m.el].color,30,3,.5,.4); SFX.cast(m.el,true); launch(m.el,m.id,true); }
+  else if(m.t==='shield'){ op.shieldUntil=S.T+SHIELD_DUR; op.seal=null; SFX.shield(); }
   else if(m.t==='hit'){ op.hp=m.hp; showOpHit(m.dmg,m.tag,m.el,opCenter()); }
   else if(m.t==='cancel'){ let n=0; for(const s of shots) if(!s.incoming && !s.dead && m.ids.includes(s.id)){ s.kill(); n++; }
-    if(n) floatText(innerWidth/2, innerHeight*.36, 'BỊ PHÁ CHIÊU'); }
+    if(n){ floatText(innerWidth/2, innerHeight*.36, 'BỊ PHÁ CHIÊU'); SFX.clash(); } }
   else if(m.t==='dead'){ op.hp=0; opDown(); }
 }
 
@@ -600,7 +681,7 @@ function botStep(dt){
   if(bot.pending){
     if(S.T>=bot.pending.at){ const el=bot.pending.el; bot.pending=null; op.chakra-=COST_SPELL;
       let n=0; for(const s of shots) if(!s.incoming && !s.dead && EL[el].beats===s.el){ s.kill(); n++; }   // máy phá chiêu của mình
-      if(n) floatText(innerWidth/2, innerHeight*.36, 'BỊ PHÁ CHIÊU');
+      if(n){ floatText(innerWidth/2, innerHeight*.36, 'BỊ PHÁ CHIÊU'); SFX.clash(); }
       recv({t:'cast',el,id:++bot.id}); bot.next=S.T+rnd(b.gap[0],b.gap[1]); }
     return;
   }
@@ -673,8 +754,8 @@ function step(dt, now){
   S.T+=dt; const T=S.T, me=S.me, op=S.op, playing=S.phase==='fight'||S.phase==='count';
   if(S.input==='camera') detect(now);
   if(S.phase==='count'){ const before=Math.ceil(S.countT); S.countT-=dt; const after=Math.ceil(S.countT);
-    if(S.countT<=0){ S.phase='fight'; toast('ĐẤU!'); tone(440,880,.3,'triangle',.15); if(S.kind==='bot') botReset(); }
-    else if(after!==before){ toast(String(after)); tone(330,330,.12,'triangle',.1); } }
+    if(S.countT<=0){ S.phase='fight'; toast('ĐẤU!'); SFX.gong(); if(S.kind==='bot') botReset(); }
+    else if(after!==before){ toast(String(after)); SFX.beep(); } }
   if(S.phase==='fight'){
     if(S.seq && T-S.seqAt>SEQ_TTL){ S.seq=null; refreshSeqHud(); send({t:'seal',s:null}); }
     me.chakra=Math.min(CHAKRA_MAX, me.chakra+CHAKRA_REGEN*dt);
@@ -758,18 +839,19 @@ function beginMatch(){
   $('hold').style.visibility = S.input==='keys'?'hidden':'visible';
   if(S.input==='keys') $('now').textContent='Bấm phím 1–6 hoặc chạm nút ấn';
   auraHud('meAura',null); auraHud('opAura',S.op.aura); refreshSeqHud();
-  if(practice){ S.phase='fight'; } else { S.phase='count'; S.countT=3; toast('3'); }
+  audioInit(); musicStart();
+  if(practice){ S.phase='fight'; } else { S.phase='count'; S.countT=3; toast('3'); SFX.beep(); }
 }
 function endMatch(win){
   if(S.phase==='over') return;
-  S.phase='over'; S.seq=null; S.op.seal=null; body.visible=!win;
+  S.phase='over'; S.seq=null; S.op.seal=null; body.visible=!win; musicStop(); (win?SFX.win:SFX.lose)();
   $('overTitle').textContent = win?'THẮNG':'THUA'; $('over').style.setProperty('--el', win?'#3ee08a':'#ff4d6a');
   $('overSub').textContent = win ? `Còn ${S.me.hp} máu.` : 'Thử dùng Khiên 🖐️ → ✊ khi thấy đối thủ giơ ấn.';
   setTimeout(()=>{ if(S.phase==='over'){ clearShots(); $('over').style.display='grid'; } }, 900);
 }
 function toMenu(){
   if(S.kind==='room'){ send({t:'bye'}); closeRoom(); }
-  S.phase='menu'; clearShots(); $('over').style.display='none'; document.body.classList.add('menu');
+  S.phase='menu'; musicStop(); clearShots(); $('over').style.display='none'; document.body.classList.add('menu');
 }
 function opponentLeft(){ if(S.phase==='menu') return; closeRoom(); toMenu(); $('roomMsg').textContent='Đối thủ đã rời phòng.'; }
 $('btnAgain').onclick=()=>{ if(S.kind==='room') send({t:'rematch'}); beginMatch(); };
@@ -777,7 +859,7 @@ $('btnMenu').onclick=toMenu;
 
 /* ================= Menu: điều khiển, máy, phòng ================= */
 function setInput(mode){
-  S.input=mode; try{ ac=ac||new (window.AudioContext||window.webkitAudioContext)(); }catch(e){}
+  S.input=mode; audioInit();
   $('btnCam').classList.toggle('sel',mode==='camera'); $('btnKeys').classList.toggle('sel',mode==='keys');
   document.querySelectorAll('.mode').forEach(b=>b.disabled=false);
 }
@@ -828,7 +910,7 @@ $('btnJoin').onclick=async()=>{
 refreshSeqHud();
 window.__game={S,commit,feedSeal,step,recv,beginMatch,classifySeal,synthHand,shots,render:()=>composer.render(),
   attachLink(fn){ S.kind='room'; link=fn; }, setInput,
-  setQuality, quality:()=>qual,
+  setQuality, quality:()=>qual, AU, SFX,
   setHands(h){ hands=h; S.handSeen=h.length>0; h.forEach((x,i)=>rigFromCamera(rigs[i],x.lm,x.wl)); }};
 requestAnimationFrame(loop);
 </script>

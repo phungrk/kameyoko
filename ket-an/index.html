@@ -64,8 +64,10 @@
   .slot.ghost{opacity:.4;border-style:dashed}
   .slot.on{border-color:var(--el,var(--text));box-shadow:0 0 18px -4px var(--el,var(--text))}
   #arrow{color:var(--dim)}
-  #now{font-size:12px;color:var(--dim);height:17px;margin-bottom:5px}
+  #now{font-size:12px;color:var(--dim);height:19px;white-space:nowrap;margin-bottom:5px}
   #now b{color:var(--text)}
+  .fd{display:inline-grid;place-items:center;width:15px;height:15px;border-radius:50%;font-size:8.5px;font-weight:800;font-style:normal;margin-left:2px;color:var(--onel);vertical-align:middle}
+  .fd.e{background:var(--win)} .fd.c{background:var(--dim);opacity:.6} .fd.a{background:var(--warn)} .fd.p{background:var(--thuy)}
   #hold{height:3px;border-radius:2px;background:var(--track);overflow:hidden;margin:0 auto 2px;width:120px}
   #hold i{display:block;height:100%;width:0;background:var(--text)}
   #meHp i{background:#3ee08a}
@@ -238,7 +240,7 @@ const FUSE = {
   kim :{from:'tho',  name:'MƯA THÉP'},  thuy:{from:'kim', name:'BĂNG NHẬN'},
 };
 const COMBO_WINDOW = 5;
-const HOLD_MS = 280, FLICKER_MS = 120, SEQ_TTL = 3;
+const HOLD_MS = 280, FLICKER_MS = 260, SWITCH_MS = 90, SEQ_TTL = 3;   // FLICKER: mất dấu bao lâu thì bỏ ấn đang giữ; SWITCH: ấn khác phải thấy bao lâu mới đổi
 const CHAKRA_MAX = 100, COST_SPELL = 30, COST_SHIELD = 15, CHAKRA_REGEN = 12;
 const HP_MAX = 200, TARGET_HP = 300, SHIELD_DUR = 1.6, SHIELD_MULT = 0.25;
 // Mỗi chiêu: số đạn, thời gian bay (giây), sát thương mỗi đạn
@@ -265,28 +267,33 @@ const BOTS = {
 };
 
 /* ================= Nhận ấn từ 21 điểm mốc (toạ độ thế giới, mét) ================= */
-function classifySeal(w){
-  const d=(a,b)=>Math.hypot(w[a].x-w[b].x, w[a].y-w[b].y, w[a].z-w[b].z);
+// Đọc một bàn tay: trạng thái bốn ngón (trỏ, giữa, nhẫn, út) và ấn tương ứng.
+// Trạng thái ngón: 2 = duỗi rõ, 1 = duỗi vừa, 0 = gập, -1 = lưng chừng.
+// Chiều sâu (z) do camera ước lượng rất nhiễu, làm ngón thẳng trông như cong, nên chỉ tính một nửa.
+const Z_WEIGHT=.5;
+function readHand(w){
+  const d=(a,b)=>Math.hypot(w[a].x-w[b].x, w[a].y-w[b].y, (w[a].z-w[b].z)*Z_WEIGHT);
   const palm=d(0,9);
-  if(!(palm>0)) return null;
-  const finger=(m,p,q,t)=>{            // 1 = duỗi, 0 = gập, null = lưng chừng
+  if(!(palm>0)) return {seal:null, f:[-1,-1,-1,-1], pinch:false};
+  const finger=(m,p,q,t)=>{
     const straight=d(m,t)/(d(m,p)+d(p,q)+d(q,t)), reach=d(0,t)/d(0,m);
-    if(straight>0.90 && reach>1.35) return 1;
-    if(straight<0.75 || reach<1.15) return 0;
-    return null;
+    if(straight>0.90 && reach>1.35) return 2;
+    if(straight>0.86 && reach>1.30) return 1;
+    if(straight<0.72 || reach<1.15) return 0;
+    return -1;
   };
-  const I=finger(5,6,7,8), M=finger(9,10,11,12), R=finger(13,14,15,16), P=finger(17,18,19,20);
-  const pinch=d(4,8) < palm*0.30;
-  if(pinch && M===1 && R===1 && P===1) return 'vong';
-  if(I===null||M===null||R===null||P===null) return null;
-  const code=''+I+M+R+P;
-  if(code==='0000') return 'quyen';
-  if(code==='1111') return pinch?null:'chuong';
-  if(code==='1100') return 'kiem';
-  if(code==='1000') return 'chi';
-  if(code==='1001') return 'sung';
-  return null;
+  const f=[finger(5,6,7,8), finger(9,10,11,12), finger(13,14,15,16), finger(17,18,19,20)], [I,M,R,P]=f;
+  const pinch=d(4,8) < palm*0.30, up=x=>x>=1, down=x=>x<=0;      // "down" nhận cả lưng chừng: ngón không dùng chỉ cần đừng duỗi
+  let seal=null;
+  if(pinch && up(M) && up(R) && up(P)) seal='vong';
+  else if(up(I) && up(M) && up(R) && up(P)) seal=pinch?null:'chuong';     // xoè tay: bốn ngón duỗi vừa là đủ, không đòi thẳng tắp
+  else if(I===0 && M===0 && R===0 && P===0) seal='quyen';
+  else if(up(I) && up(M) && down(R) && down(P)) seal='kiem';
+  else if(up(I) && down(M) && down(R) && up(P)) seal='sung';
+  else if(up(I) && down(M) && down(R) && down(P)) seal='chi';
+  return {seal, f, pinch};
 }
+const classifySeal=w=>readHand(w).seal;
 // Dáng tay dựng sẵn cho từng ấn (dùng ở chế độ phím): cổ tay ở gốc, ngón hướng lên, nhìn từ mu bàn tay
 function synthHand(seal){
   const st={quyen:[0,0,0,0],chuong:[1,1,1,1],kiem:[1,1,0,0],chi:[1,0,0,0],sung:[1,0,0,1],vong:[2,1,1,1],relax:[2,2,2,2]}[seal]||[1,1,1,1];
@@ -333,6 +340,9 @@ $('pads').addEventListener('click',e=>{const b=e.target.closest('button'); if(b)
 addEventListener('keydown',e=>{ if(e.target.tagName==='INPUT') return; const i='123456'.indexOf(e.key); if(i>=0) keySeal(SEAL_KEYS[i]); });
 function keySeal(s){ if(S.input!=='keys') return; S.keySeal=s; commit(s); }
 
+// Bốn chấm T G N U (trỏ, giữa, nhẫn, út): xanh = duỗi, xám = gập, vàng = lưng chừng. Giúp thấy ngay ngón nào game đọc chưa đúng.
+function fingerDots(h){ if(!h||!h.f) return '';
+  return ' '+h.f.map((v,i)=>`<i class="fd ${v>=1?'e':v===0?'c':'a'}">${'TGNU'[i]}</i>`).join('')+(h.pinch?'<i class="fd p">○</i>':''); }
 const chainStart=seal=> seal===SHIELD_CHAIN[0] ? 'shield' : EL_KEYS.find(k=>EL[k].chain[0]===seal);
 function refreshSeqHud(){
   const st=S.seq && chainStart(S.seq), second = st==='shield' ? SHIELD_CHAIN[1] : st ? EL[st].chain[1] : null;
@@ -787,10 +797,14 @@ function opDown(){
 }
 // Ổn định ấn: phải giữ đủ HOLD_MS mới tính, bỏ qua nháy mất dấu ngắn
 function feedSeal(seal, now){
-  if(seal===null && S.cand && now-S.candSeen<FLICKER_MS) seal=S.cand;
-  if(seal!==S.cand){ S.cand=seal; S.candSince=now; S.held=false; }
-  if(seal){ S.candSeen=now; if(!S.held && now-S.candSince>=HOLD_MS){ S.held=true; commit(seal); } }
-  S.holdP = seal ? (S.held?1:(now-S.candSince)/HOLD_MS) : 0;
+  if(seal===S.cand){ S.alt=undefined; if(seal) S.candSeen=now; }
+  else {                                   // đọc ra thứ khác: chỉ đổi khi nó lặp lại đủ lâu, để một khung hình đọc sai không xoá công giữ ấn
+    if(S.alt!==seal){ S.alt=seal; S.altSince=now; }
+    if(!S.cand || now-S.altSince >= (seal===null?FLICKER_MS:SWITCH_MS)){ S.cand=seal; S.candSince=S.altSince; S.held=false; S.alt=undefined; if(seal) S.candSeen=now; }
+  }
+  const c=S.cand;
+  if(c && seal===c && !S.held && now-S.candSince>=HOLD_MS){ S.held=true; commit(c); }      // chỉ tính khi khung hình này vẫn đang thấy đúng ấn đó
+  S.holdP = c ? (S.held?1:(now-S.candSince)/HOLD_MS) : 0;
 }
 
 /* ================= Tin nhắn từ đối thủ (máy hoặc người) ================= */
@@ -868,12 +882,12 @@ function detect(now){
   const t0=performance.now();
   const res=landmarker.detectForVideo(video, now);
   // nhận diện chạy chung luồng với hình: giãn nhịp để nó không chiếm quá khoảng 1/3 thời gian mỗi giây
-  detMs=detMs*.8+(performance.now()-t0)*.2; detNext=now+Math.max(45, detMs*3);
+  detMs=detMs*.8+(performance.now()-t0)*.2; detNext=now+Math.max(45, detMs*2);
   detCount++; if(now-detClock>1000){ S.detFps=Math.round(detCount*1000/(now-detClock)); detCount=0; detClock=now; }
   const W=overlay.width,H=overlay.height; octx.clearRect(0,0,W,H);
   // Thư viện gắn nhãn trái/phải với giả định ảnh đã lật gương; ở đây đưa vào ảnh chưa lật nên phải đổi ngược nhãn
   const sideOf=i=>{ const c=(res.handedness||res.handednesses||[])[i]?.[0]?.categoryName; return c==='Left'?'right':c==='Right'?'left':null; };
-  hands=(res.landmarks||[]).map((lm,i)=>({lm, wl:res.worldLandmarks[i], seal:classifySeal(res.worldLandmarks[i]), side:sideOf(i)})).slice(0,2);
+  hands=(res.landmarks||[]).map((lm,i)=>({lm, wl:res.worldLandmarks[i], ...readHand(res.worldLandmarks[i]), side:sideOf(i)})).slice(0,2);
   pickCastHand();
   hands.forEach((h,i)=>{ octx.strokeStyle = i===castRig && hands.cast ? 'rgba(120,220,255,.95)' : 'rgba(255,255,255,.35)'; octx.lineWidth=3; octx.beginPath();
     for(const [a,b] of BONES){ octx.moveTo(h.lm[a].x*W,h.lm[a].y*H); octx.lineTo(h.lm[b].x*W,h.lm[b].y*H); } octx.stroke(); });
@@ -985,9 +999,10 @@ function step(dt, now){
   $('opHp').firstElementChild.style.width=(op.hp/op.max*100)+'%';
   $('hold').firstElementChild.style.width=(Math.min(1,S.holdP)*100)+'%';
   if(S.input==='camera'){ const nm={left:'Tay trái',right:'Tay phải'}, who=nm[S.castSide]||'Tay';
-    $('now').innerHTML = !S.handSeen ? (S.hand==='auto'?'Đưa tay vào khung hình':`Đưa ${nm[S.hand].toLowerCase()} vào khung hình`)
+    const html = !S.handSeen ? (S.hand==='auto'?'Đưa tay vào khung hình':`Đưa ${nm[S.hand].toLowerCase()} vào khung hình`)
       : !hands.cast ? `Đang chỉ nhận ${nm[S.hand].toLowerCase()}`
-      : S.cand ? `${who}: <b>${SEALS[S.cand].icon} ${SEALS[S.cand].name}</b>` : `${who}: chưa rõ ấn`; }
+      : (S.cand ? `${who}: <b>${SEALS[S.cand].icon} ${SEALS[S.cand].name}</b>` : `${who}: chưa rõ ấn`) + fingerDots(hands[castRig]);
+    if(html!==step.nowHtml){ step.nowHtml=html; $('now').innerHTML=html; } }
   // mồi chiêu hợp của mình: nhắc hệ cần ra tiếp và thời gian còn lại
   const pr = S.phase==='fight' && me.primer && T<me.primer.until ? me.primer : null, nextEl = pr && EL_KEYS.find(k=>FUSE[k].from===pr.el);
   const ptxt = pr ? `${EL[pr.el].name} sinh ${EL[nextEl].name}: ra ${cap(EL[nextEl].spell)} trong ${(pr.until-T).toFixed(1)}s → ${FUSE[nextEl].name}` : '';
@@ -1104,7 +1119,7 @@ $('btnJoin').onclick=async()=>{
 };
 
 /* ================= Bảng cheatsheet + hoạt hình kết ấn ================= */
-const TIPS={quyen:'Nắm chặt cả bàn tay',chuong:'Xoè thẳng 5 ngón',kiem:'Duỗi ngón trỏ và ngón giữa',chi:'Chỉ duỗi ngón trỏ',sung:'Duỗi ngón trỏ và ngón út',vong:'Chạm đầu ngón cái vào ngón trỏ, ba ngón kia duỗi'};
+const TIPS={quyen:'Nắm chặt cả bàn tay',chuong:'Xoè 5 ngón, lòng bàn tay hướng về camera',kiem:'Duỗi ngón trỏ và ngón giữa',chi:'Chỉ duỗi ngón trỏ',sung:'Duỗi ngón trỏ và ngón út',vong:'Chạm đầu ngón cái vào ngón trỏ, ba ngón kia duỗi'};
 const NOTE={hoa:'Một cầu lửa, cân bằng',thuy:'Một lõi nước xoáy',moc:'5 gai bắn liên tiếp',kim:'3 lưỡi, bay nhanh nhất',tho:'Một tảng đá, mạnh nhất và chậm nhất'};
 const A_TR=.35, A_HOLD=.85, A_FLASH=.8;
 const chainIcons=keys=>keys.map(k=>SEALS[k].icon).join('<span>→</span>');
@@ -1148,6 +1163,7 @@ function buildHelp(){
       <li><b>Hộ thân:</b> hệ của chiêu vừa ra là hệ hộ thân của mình. Bị chiêu khắc hệ đó đánh trúng thì chịu thêm 50%, bị chiêu yếu thế đánh thì chỉ chịu 60%.</li>
       <li><b>Phá chiêu:</b> ra chiêu khắc hệ chiêu đang bay tới thì chiêu đó tan giữa đường.</li>
       <li><b>Đọc đối thủ:</b> khi đối thủ giữ ấn 1, trên đầu họ hiện ấn đó. Thấy chữ CHIÊU HỢP thì dựng khiên hoặc phá chiêu.</li>
+      <li><b>Bốn chấm T G N U</b> cạnh dòng trạng thái là ngón trỏ, giữa, nhẫn, út mà camera đang đọc: xanh là duỗi, xám là gập, vàng là lưng chừng. Ấn không được nhận thì nhìn chấm vàng để biết ngón nào cần duỗi hoặc gập rõ hơn.</li>
       <li><b>Máu:</b> mỗi bên ${HP_MAX}. Ai hết trước thì thua.</li>
     </ul></div>`;
   $('helpClose').onclick=closeHelp;
@@ -1201,7 +1217,7 @@ if(location.hash==='#huong-dan') openHelp();
 applyTheme(LIGHT);
 refreshSeqHud();
 window.__game={S,commit,feedSeal,step,recv,beginMatch,classifySeal,synthHand,shots,render:()=>composer.render(),
-  attachLink(fn){ S.kind='room'; link=fn; }, setInput,
+  attachLink(fn){ S.kind='room'; link=fn; }, setInput, readHand,
   setQuality, quality:()=>qual, AU, SFX, FUSE, helpTick, openHelp, applyTheme,
   setHands(h,now){ hands=h; pickCastHand(); if(now!==undefined) feedSeal(hands.cast?hands[castRig].seal:null, now); h.forEach((x,i)=>rigFromCamera(rigs[i],x.lm,x.wl)); return {cast:hands.cast, castRig, side:S.castSide}; }, setHand};
 requestAnimationFrame(loop);

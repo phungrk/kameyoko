@@ -80,7 +80,7 @@
 
   #opTag{transform:translate(-50%,-100%);font-size:30px;white-space:nowrap;text-align:center;text-shadow:0 2px 8px var(--ink)}
   #opTag small{display:block;font-size:12px;font-weight:800;letter-spacing:.14em;color:var(--el,var(--text))}
-  #toast{top:15%;left:0;right:0;text-align:center;font-size:clamp(28px,6vw,64px);font-weight:800;letter-spacing:.12em;
+  #toast{top:50%;left:0;right:0;text-align:center;font-size:clamp(28px,6vw,64px);font-weight:800;letter-spacing:.12em;
     color:var(--el,var(--text));text-shadow:0 0 30px var(--el,var(--text));opacity:0}
   #toast.show{animation:toast .9s ease-out}
   @keyframes toast{0%{opacity:0;transform:scale(.7)}15%{opacity:1;transform:scale(1.06)}70%{opacity:1}100%{opacity:0;transform:scale(1.15)}}
@@ -137,7 +137,6 @@
     .row{padding:2px 4px} .row .nm{font-size:12px} .row .nm small{display:none} .row .ch{font-size:14px}
     #stat{top:6px;right:140px;font-size:10px}
     #op{left:auto;right:8px;transform:none;width:calc(100% - 192px);top:58px}
-    #toast{top:30%}
     #cam{width:104px;left:auto;right:8px}
     #cast{left:8px;transform:none;width:calc(100% - 128px)}
     #pads{grid-template-columns:repeat(2,48px);right:8px} #pads button{height:44px;font-size:20px}
@@ -469,28 +468,75 @@ let stars;
   const g=new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos,3));
   stars=new THREE.Points(g, new THREE.PointsMaterial({color:0x9db4ff, size:.25, fog:false})); scene.add(stars); }
 
-/* ---- Đối thủ: hình nhân đá mang lõi năng lượng ---- */
-const foe=new THREE.Group(); foe.position.set(0,0,-8); scene.add(foe);
-const body=new THREE.Group(); foe.add(body);
-const stone=new THREE.MeshStandardMaterial({color:0x1c2438, roughness:.8, flatShading:true});
-const glow=new THREE.MeshBasicMaterial({color:0xffffff});
-{ const add=(geo,mat,x,y,z)=>{ const m=new THREE.Mesh(geo,mat); m.position.set(x,y,z); body.add(m); return m; };
-  add(new THREE.CylinderGeometry(1.0,1.3,.4,8), stone, 0,.2,0);
-  add(new THREE.ConeGeometry(.95,2.5,7), stone, 0,1.55,0);                      // áo choàng
-  add(new THREE.SphereGeometry(.62,8,6).scale(1.25,.55,.8), stone, 0,2.55,0);   // vai
-  add(new THREE.IcosahedronGeometry(.36,0), stone, 0,3.15,0);                   // đầu
-  add(new THREE.BoxGeometry(.11,.035,.05), glow, -.13,3.19,.31); add(new THREE.BoxGeometry(.11,.035,.05), glow, .13,3.19,.31);  // mắt
+/* ---- Đối thủ: nhân vật dựng theo bức vẽ tay của người chơi ----
+   Mũ nồi viền sọc, tóc xanh rêu, mắt đen to, áo đỏ gấu rách có chuỗi hạt, tay áo xám rộng,
+   quần ống rộng hai màu dưới lớp vải mỏng, giày trắng sọc đỏ, bao đàn đeo chéo sau lưng. */
+const foe=new THREE.Group(); foe.position.set(0,0,-7); scene.add(foe);
+const body=new THREE.Group(); body.scale.setScalar(1.45); foe.add(body);     // phóng to để thấy rõ chi tiết từ chỗ người chơi đứng
+const stone=new THREE.MeshStandardMaterial({color:0x1c2438, roughness:.8, flatShading:true});       // bệ đá
+const glow=new THREE.MeshBasicMaterial({color:0xffffff});                                             // phần phát sáng theo hệ hộ thân
+const cm=(color,o={})=>new THREE.MeshStandardMaterial({color, roughness:.85, ...o});
+const CH={ skin:cm(0xf4c9a8), hair:cm(0x4f6d72), streak:cm(0xdfe8e6), beret:cm(0x3b3846), red:cm(0xc9333b), redDark:cm(0x8f1f2a), grey:cm(0xb7bcba),
+  greyLeg:cm(0xa4a9a8), tealLeg:cm(0x3d5157), black:cm(0x14151a), white:cm(0xf1f1ee), bag:cm(0x38343f), strap:cm(0xa3b3d6),
+  sheer:cm(0xdfe6f5,{transparent:true,opacity:.26,side:THREE.DoubleSide,depthWrite:false,roughness:.6}) };
+const inkMat=new THREE.MeshBasicMaterial({color:0x15161c}), blushMat=new THREE.MeshBasicMaterial({color:0xf09a8c,transparent:true,opacity:.75});
+const stripeTex=(()=>{ const c=document.createElement('canvas'); c.width=64; c.height=8; const x=c.getContext('2d');
+  for(let i=0;i<8;i++){ x.fillStyle=i%2?'#3d5157':'#f1f1ee'; x.fillRect(i*8,0,8,8); }
+  const t=new THREE.CanvasTexture(c); t.wrapS=THREE.RepeatWrapping; t.repeat.x=3; t.colorSpace=THREE.SRGBColorSpace; return t; })();
+const stripeMat=new THREE.MeshStandardMaterial({map:stripeTex, roughness:.85});
+const chr=new THREE.Group(); chr.position.y=.22; body.add(chr);
+const foeHead=new THREE.Group(); foeHead.position.y=2.78; chr.add(foeHead);
+let foeCore, foeHalo, foeArms;
+{ const put=(geo,m,x,y,z,parent=chr)=>{ const o=new THREE.Mesh(geo,m); o.position.set(x,y,z); parent.add(o); return o; };
+  put(new THREE.CylinderGeometry(1.0,1.25,.22,10), stone, 0,.11,0, body);
+  for(const sd of [-1,1]){                                                                              // sd=-1 là bên trái màn hình
+    put(new THREE.BoxGeometry(.36,.05,.6), CH.black, sd*.3,.025,.14);                                   // đế giày
+    put(new THREE.BoxGeometry(.34,.2,.56), CH.white, sd*.3,.15,.14);
+    put(new THREE.BoxGeometry(.08,.21,.34), CH.red, sd*.3,.155,.2);                                     // sọc đỏ
+    put(new THREE.CylinderGeometry(.27,.37,1.05,14), sd<0?CH.greyLeg:CH.tealLeg, sd*.29,.72,0);         // ống quần hai màu
+  }
+  put(new THREE.CylinderGeometry(.345,.36,.14,14,1,true), stripeMat, -.29,.52,0);                       // đai sọc ống quần trái
+  for(let i=0;i<5;i++) put(new THREE.SphereGeometry(.035,8,6), CH.red, .2+i*.045,.82-i*.05,.335);        // hạt đỏ ống quần phải
+  put(new THREE.CylinderGeometry(.52,1.0,1.55,24,1,true), CH.sheer, 0,.82,0);                           // lớp vải mỏng
+  put(new THREE.CylinderGeometry(.46,.5,.38,16), CH.black, 0,1.42,0);                                   // quần đùi đen
+  put(new THREE.CylinderGeometry(.37,.56,.8,16), CH.red, 0,1.82,0);                                     // áo đỏ
+  for(let i=0;i<9;i++){ const a=i/9*Math.PI*2; put(new THREE.ConeGeometry(.13,.3+(i%3)*.07,4).rotateX(Math.PI), CH.redDark, Math.sin(a)*.5,1.34,Math.cos(a)*.5); }   // gấu áo rách
+  const ring=(r,t,m,y,tilt)=>{ const o=put(new THREE.TorusGeometry(r,t,6,28).rotateX(Math.PI/2), m, 0,y,0); o.rotation.z=tilt; return o; };
+  ring(.565,.026,CH.white,1.62,.24); ring(.585,.026,CH.white,1.5,-.2); ring(.6,.036,CH.beret,1.56,.38);   // chuỗi hạt và dây lưng
+  put(new THREE.BoxGeometry(.2,.58,.06), CH.red, .52,1.18,.16).rotation.z=-.14;                         // dải khăn đỏ bên hông
+  put(new THREE.TorusGeometry(.27,.09,8,18).rotateX(Math.PI/2), CH.grey, 0,2.24,0);                     // cổ áo xám
+  const st=put(new THREE.BoxGeometry(.1,1.2,.04), CH.strap, .02,1.84,.47); st.rotation.set(-.13,0,.72);  // dây đeo chéo
+  const bag=new THREE.Group(); bag.position.set(-.5,2.5,-.5); bag.rotation.z=.2; chr.add(bag);        // bao đàn sau lưng
+  put(new THREE.CylinderGeometry(.3,.34,1.9,14), CH.bag, 0,0,0, bag); put(new THREE.SphereGeometry(.3,14,10), CH.bag, 0,.95,0, bag);
+  put(new THREE.SphereGeometry(.34,14,10), CH.bag, 0,-.95,0, bag); put(new THREE.SphereGeometry(.05,8,6), CH.hair, 0,.98,.29, bag);
+  // đầu
+  put(new THREE.SphereGeometry(.5,24,18).scale(1,.95,.95), CH.skin, 0,0,0, foeHead);
+  for(const sd of [-1,1]){
+    put(new THREE.SphereGeometry(.12,10,8), CH.skin, sd*.5,-.02,0, foeHead);                            // tai
+    put(new THREE.SphereGeometry(1,14,10).scale(.085,.125,.03), inkMat, sd*.19,-.03,.465, foeHead);      // mắt đen to
+    put(new THREE.SphereGeometry(.024,8,6), CH.white, sd*.19+.035,.035,.49, foeHead);                   // đốm sáng trong mắt
+    const bl=put(new THREE.CircleGeometry(.09,14), blushMat, sd*.335,-.15,.385, foeHead); bl.rotation.y=sd*.62;   // má hồng
+    put(new THREE.CylinderGeometry(.085,.055,1.05,8), CH.hair, sd*.47,-.62,.08, foeHead);               // lọn tóc dài hai bên
+  }
+  put(new THREE.BoxGeometry(.075,.02,.02), inkMat, 0,-.21,.465, foeHead);                               // miệng
+  const cap=put(new THREE.SphereGeometry(.54,24,14,0,Math.PI*2,0,1.3), CH.hair, 0,.02,-.02, foeHead); cap.rotation.x=-.28;   // tóc
+  put(new THREE.CylinderGeometry(.4,.3,1.2,12).scale(1,1,.5), CH.hair, 0,-.55,-.3, foeHead);            // tóc sau gáy
+  for(let i=0;i<6;i++){ const x=-.3+i*.12; put(new THREE.ConeGeometry(.085,.2+(i%2)*.06,4).rotateX(Math.PI), i%2?CH.streak:CH.hair, x,.2,Math.sqrt(.26-x*x)-.03, foeHead); }   // mái tóc có lọn sáng
+  put(new THREE.CylinderGeometry(.5,.5,.15,28,1,true), stripeMat, 0,.37,-.02, foeHead);                 // viền mũ sọc
+  put(new THREE.SphereGeometry(.6,24,14).scale(1,.36,1), CH.beret, .03,.52,-.04, foeHead);              // mũ nồi
+  put(new THREE.SphereGeometry(.05,8,6), CH.beret, .03,.75,-.04, foeHead);
+  // mặt dây chuyền phát sáng theo hệ, vòng hào quang sau lưng
+  foeCore=put(new THREE.OctahedronGeometry(.13,0), glow, 0,1.98,.47);
+  foeHalo=put(new THREE.TorusGeometry(1.45,.022,8,72), new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.55}), 0,2.25,-.95);
+  // hai tay: tay áo xám rộng, bàn tay, đốm năng lượng ở lòng bàn tay
+  foeArms=[-1,1].map(sd=>{ const g=new THREE.Group(); g.position.set(sd*.52,2.12,.02); chr.add(g);
+    put(new THREE.CylinderGeometry(.16,.25,.95,12).translate(0,-.47,0), CH.grey, 0,0,0, g);
+    put(new THREE.SphereGeometry(.11,10,8), CH.skin, 0,-1.0,0, g); put(new THREE.SphereGeometry(.065,10,8), glow, 0,-1.17,.04, g); return g; });
 }
-const foeCore=new THREE.Mesh(new THREE.OctahedronGeometry(.3,0), glow); foeCore.position.set(0,2.05,.62); body.add(foeCore);
-const foeHalo=new THREE.Mesh(new THREE.TorusGeometry(1.15,.025,8,64), new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.7}));
-foeHalo.position.set(0,2.4,-.5); body.add(foeHalo);
-const foeArms=[-1,1].map(s=>{ const g=new THREE.Group(); g.position.set(s*.72,2.5,.1);
-  const a=new THREE.Mesh(new THREE.CylinderGeometry(.11,.14,1.1,6).translate(0,-.55,0), stone); g.add(a);
-  const h=new THREE.Mesh(new THREE.SphereGeometry(.13,10,8), glow); h.position.y=-1.15; g.add(h); body.add(g); return g; });
-const foeLight=new THREE.PointLight(0xffffff, 5, 14, 1.8); foeLight.position.set(0,2.1,1); foe.add(foeLight);
-const foeShield=new THREE.Mesh(new THREE.SphereGeometry(2.3,24,16), new THREE.MeshBasicMaterial({color:0x9fd8ff,transparent:true,opacity:.16,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
-foeShield.position.y=1.9; foeShield.visible=false; foe.add(foeShield);
-const opCenter=()=>new THREE.Vector3(foe.position.x, 2.05, foe.position.z+.6);
+const foeLight=new THREE.PointLight(0xffffff, 5, 14, 1.8); foeLight.position.set(0,3.2,2.6); foe.add(foeLight);
+const foeShield=new THREE.Mesh(new THREE.SphereGeometry(3.1,24,16), new THREE.MeshBasicMaterial({color:0x9fd8ff,transparent:true,opacity:.16,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
+foeShield.position.y=2.7; foeShield.visible=false; foe.add(foeShield);
+const opCenter=()=>new THREE.Vector3(foe.position.x, 3.0, foe.position.z+.8);     // ngang ngực nhân vật
 let foePunch=0, foeCast=0;
 // Khiên của mình: tấm lục giác trước mặt
 const myShield=new THREE.Mesh(new THREE.RingGeometry(.05,1.25,6,1), new THREE.MeshBasicMaterial({color:0x3f8fd8,transparent:true,opacity:.05,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
@@ -869,11 +915,12 @@ function applyTheme(light){
   scene.background.setHex(TH.bg); scene.fog.color.setHex(TH.bg); scene.fog.density=TH.fog;
   floor.material.color.setHex(TH.floor); ringMat.color.setHex(TH.ring); pillarMat.color.setHex(TH.pillar); stone.color.setHex(TH.stone);
   hemi.color.setHex(TH.sky); hemi.groundColor.setHex(TH.ground); hemi.intensity=TH.hemi; sun.intensity=TH.sun; handLamp.intensity=TH.lamp;
-  stars.visible=!LIGHT; foeLight.intensity=5*TH.pl;
+  stars.visible=!LIGHT; foeLight.intensity=LIGHT?1.2:2.2;
   pMat.blending=glowBlend(); pMat.uniforms.uAdd.value=LIGHT?0:1; pMat.needsUpdate=true;
   for(const m of [foeShield.material, myShield.material]){ m.blending=glowBlend(); m.color.setHex(TH.shield); m.needsUpdate=true; }
   myShieldEdge.material.color.setHex(TH.edge);
   for(const r of rigs) r.mat.color.setHex(TH.rig);
+  for(const m of [...Object.values(CH), stripeMat]){ m.emissive.copy(m.color); m.emissiveIntensity=LIGHT?0:.14; if(m.map) m.emissiveMap=m.map; m.needsUpdate=true; }
   bloomPass.enabled = QUAL[qual].bloom && !LIGHT;
   // chữ và hình đã tô màu theo giao diện cũ thì tô lại
   auraHud('meAura',S.me.aura); auraHud('opAura',S.op.aura); refreshSeqHud();
@@ -900,10 +947,11 @@ function step(dt, now){
   foePunch=Math.max(0,foePunch-dt*4); foeCast=Math.max(0,foeCast-dt*2.2);
   const oc=op.aura?EL[op.aura].color:TH.neutral; glow.color.setHex(oc); foeHalo.material.color.setHex(oc); foeLight.color.setHex(oc);
   body.rotation.x=-foePunch*.22; body.position.y=Math.sin(T*1.7)*.05;
-  foeCore.rotation.y+=dt*1.6; foeCore.rotation.x+=dt*.7; foeCore.scale.setScalar(1+foePunch*.8+foeCast*.5);
+  foeCore.rotation.y+=dt*1.6; foeCore.rotation.x+=dt*.7; foeCore.scale.setScalar(1+foePunch*1.2+foeCast*1.5);
   foeHalo.rotation.z=T*.5;
   const raise = op.seal ? 1.15 : foeCast*1.9;
-  foeArms.forEach((g,i)=>{ g.rotation.x += ((-raise)-g.rotation.x)*(1-Math.exp(-10*dt)); g.rotation.z=(i?-1:1)*(.22-raise*.12); });
+  foeArms.forEach((g,i)=>{ g.rotation.x += ((-raise)-g.rotation.x)*(1-Math.exp(-10*dt)); g.rotation.z=(i?1:-1)*(.16-raise*.08); });
+  foeHead.rotation.z=Math.sin(T*1.1)*.045; foeHead.rotation.x=-foePunch*.25;
   foeShield.visible = T<op.shieldUntil && body.visible; foeShield.rotation.y=T*2;
   myShield.visible = T<me.shieldUntil; myShield.rotation.z=T*.8; myShield.material.opacity=(LIGHT?.1:.04)+.04*Math.sin(T*14)**2;
 
@@ -946,7 +994,7 @@ function step(dt, now){
   if($('primer').textContent!==ptxt){ $('primer').textContent=ptxt; if(pr) $('primer').style.setProperty('--el',cssVar(nextEl)); }
   if(step.fuseRow!==nextEl){ step.fuseRow=nextEl; document.querySelectorAll('.row').forEach(r=>r.classList.toggle('fuse', !!nextEl && r.dataset.el===nextEl)); }
   const tag=$('opTag'), say=T<op.sayUntil;
-  if(playing && body.visible && (op.seal||say)){ const v=_a.set(foe.position.x,3.9,foe.position.z).project(camera);
+  if(playing && body.visible && (op.seal||say)){ const v=_a.set(foe.position.x,5.75,foe.position.z).project(camera);
     tag.style.display='block'; tag.style.left=(v.x*.5+.5)*innerWidth+'px'; tag.style.top=(-v.y*.5+.5)*innerHeight+'px';
     tag.style.setProperty('--el', op.aura?cssVar(op.aura):'var(--text)');
     const sEl = op.seal && EL_KEYS.find(k=>EL[k].chain[0]===op.seal);

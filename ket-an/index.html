@@ -33,6 +33,14 @@
   .row .ch{font-size:18px;white-space:nowrap}
   .row .ch span{opacity:.35;font-size:12px;margin:0 2px}
   .row.next{border-color:var(--c);background:rgba(255,255,255,.06)}
+  .row .fz{display:none;font-style:normal;font-size:9px;font-weight:800;letter-spacing:.1em;margin-left:6px;padding:1px 5px;border-radius:4px;background:var(--c);color:#0a0d16}
+  .row.fuse .fz{display:inline-block}
+  .row.fuse{border-color:var(--c);border-style:dashed}
+  #fuses{margin-top:8px;padding-top:7px;border-top:1px solid var(--line);font-size:11px;color:var(--dim);line-height:1.75}
+  #fuses b{display:block;font-size:10px;letter-spacing:.14em;text-transform:uppercase;font-weight:600;line-height:1.4;margin-bottom:3px}
+  #fuses i{display:inline-block;width:8px;height:8px;border-radius:50%;vertical-align:middle}
+  #fuses span{color:var(--text)}
+  #primer{font-size:12px;font-weight:700;min-height:18px;line-height:1.35;margin-bottom:6px;color:var(--el,#fff);text-shadow:0 0 12px var(--el,#fff)}
   #snd{position:fixed;top:8px;right:8px;z-index:11;width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:16px;cursor:pointer;padding:0}
   #stat{top:12px;right:56px;text-align:right;font-size:11px;color:var(--dim);line-height:1.5;font-variant-numeric:tabular-nums}
 
@@ -87,7 +95,7 @@
 
   @media (max-width:760px){
     #guide{width:168px;padding:8px;top:8px;left:8px}
-    #guide h2{display:none}
+    #guide h2,#fuses{display:none}
     .row{padding:2px 4px} .row .nm{font-size:12px} .row .nm small{display:none} .row .ch{font-size:14px}
     #stat{top:6px;right:52px;font-size:10px}
     #op{left:auto;right:8px;transform:none;width:calc(100% - 192px);top:58px}
@@ -114,12 +122,13 @@
   <div class="lbl"><span id="opName">Đối thủ</span><span>Hộ thân: <b id="opAura">—</b></span></div>
   <div class="bar" id="opHp"><i></i></div>
 </div>
-<div id="guide" class="hud"><h2>Bảng chiêu · ấn 1 → ấn 2</h2><div id="rows"></div></div>
+<div id="guide" class="hud"><h2>Bảng chiêu · ấn 1 → ấn 2</h2><div id="rows"></div><div id="fuses"></div></div>
 <div id="stat" class="hud"><div id="statMode"></div><div id="statFps"></div><div id="statKo"></div></div>
 <div id="cam" class="hud"><video id="video" playsinline muted></video><canvas id="overlay"></canvas></div>
 <div id="opTag" class="hud"></div>
 
 <div id="cast" class="hud">
+  <div id="primer"></div>
   <div id="slots"><div class="slot" id="s1"></div><div id="arrow">→</div><div class="slot ghost" id="s2"></div></div>
   <div id="now"></div>
   <div id="hold"><i></i></div>
@@ -135,7 +144,8 @@
   <div class="box">
     <h1>KẾT ẤN</h1>
     <p>Giơ tay trước camera, giữ ấn thứ nhất rồi đổi sang ấn thứ hai để ra chiêu.
-       Chiêu khắc hệ hộ thân của đối thủ gây thêm 50%, và phá được chiêu đang bay tới.</p>
+       Chiêu khắc hệ hộ thân của đối thủ gây thêm 50%, và phá được chiêu đang bay tới.
+       Ra hai chiêu tương sinh liền nhau để tạo chiêu hợp mạnh gần gấp đôi.</p>
     <fieldset><legend>1 · Điều khiển</legend>
       <div class="btns"><button class="b" id="btnCam">📷 Camera</button><button class="b" id="btnKeys">⌨️ Phím 1–6</button></div>
       <div class="msg" id="camMsg"></div>
@@ -179,11 +189,24 @@ const EL = {
 };
 const EL_KEYS = Object.keys(EL);
 const SHIELD_CHAIN = ['chuong','quyen'];
+// Chiêu hợp: ra chiêu hệ A rồi chiêu hệ B (A sinh B) trong COMBO_WINDOW giây thì chiêu B thành chiêu hợp. Khoá theo hệ B.
+const FUSE = {
+  moc :{from:'thuy', name:'RỪNG LŨ'},   hoa :{from:'moc', name:'CHÁY RỪNG'}, tho:{from:'hoa', name:'DUNG NHAM'},
+  kim :{from:'tho',  name:'MƯA THÉP'},  thuy:{from:'kim', name:'BĂNG NHẬN'},
+};
+const COMBO_WINDOW = 5;
 const HOLD_MS = 280, FLICKER_MS = 120, SEQ_TTL = 3;
 const CHAKRA_MAX = 100, COST_SPELL = 30, COST_SHIELD = 15, CHAKRA_REGEN = 12;
 const HP_MAX = 200, TARGET_HP = 300, SHIELD_DUR = 1.6, SHIELD_MULT = 0.25;
 // Mỗi chiêu: số đạn, thời gian bay (giây), sát thương mỗi đạn
-function volley(el){
+function volley(el,fuse){
+  if(fuse){                               // chiêu hợp: tổng sát thương khoảng 1,8 lần chiêu thường cùng hệ
+    if(el==='hoa')  return [{dur:1.10,dmg:47,big:1}];
+    if(el==='thuy') return [{dur:1.25,dmg:43,big:1}];
+    if(el==='moc')  return [0,1,2,3,4,5,6,7].map(i=>({dur:.95,delay:i*.07,dmg:7,side:(i-3.5)*.75,arc:.3+((i*37)%5)*.14}));
+    if(el==='kim')  return [0,1,2,3,4,5].map(i=>({dur:.85,delay:i*.09,dmg:8,side:(i-2.5)*1.5,arc:1.6}));
+    return [{dur:1.50,dmg:61,arc:2.6,big:1}];
+  }
   if(el==='hoa')  return [{dur:1.10,dmg:26,big:1}];
   if(el==='thuy') return [{dur:1.25,dmg:24,big:1}];
   if(el==='moc')  return [0,1,2,3,4].map(i=>({dur:.95,delay:i*.08,dmg:6,side:(i-2)*.9,arc:.3+((i*37)%5)*.12}));
@@ -237,8 +260,8 @@ function synthHand(seal){
 /* ================= Trạng thái ================= */
 const S = {
   phase:'menu', input:null, kind:'bot', bot:'target', T:0, countT:0,
-  me:{hp:HP_MAX, chakra:CHAKRA_MAX, aura:null, shieldUntil:0},
-  op:{hp:HP_MAX, max:HP_MAX, chakra:CHAKRA_MAX, aura:null, shieldUntil:0, seal:null, sayUntil:0, say:'', down:0},
+  me:{hp:HP_MAX, chakra:CHAKRA_MAX, aura:null, shieldUntil:0, primer:null},
+  op:{hp:HP_MAX, max:HP_MAX, chakra:CHAKRA_MAX, aura:null, shieldUntil:0, primer:null, seal:null, sayUntil:0, say:'', down:0},
   seq:null, seqAt:0, cand:null, candSince:0, candSeen:0, held:false, holdP:0,
   ko:0, handSeen:false, detFps:0, keySeal:null,
 };
@@ -249,10 +272,13 @@ const rnd=(a,b)=>a+Math.random()*(b-a);
 /* ================= HUD ================= */
 $('rows').innerHTML = EL_KEYS.map(k=>{const e=EL[k];
   return `<div class="row" data-el="${k}" style="--c:var(${e.css})"><i class="dot"></i>
-    <div class="nm">${e.spell.charAt(0)+e.spell.slice(1).toLowerCase()}<small>hệ ${e.name} · khắc ${EL[e.beats].name}</small></div>
+    <div class="nm">${e.spell.charAt(0)+e.spell.slice(1).toLowerCase()}<em class="fz">HỢP</em><small>hệ ${e.name} · khắc ${EL[e.beats].name}</small></div>
     <div class="ch">${SEALS[e.chain[0]].icon}<span>→</span>${SEALS[e.chain[1]].icon}</div></div>`}).join('')
   + `<div class="row" data-el="shield" style="--c:#fff"><i class="dot"></i><div class="nm">Khiên<small>đỡ 75% trong 1,6 giây</small></div>
     <div class="ch">${SEALS.chuong.icon}<span>→</span>${SEALS.quyen.icon}</div></div>`;
+const cap=t=>t.charAt(0)+t.slice(1).toLowerCase();
+$('fuses').innerHTML = '<b>Chiêu hợp · 2 chiêu tương sinh trong 5 giây</b>' + ['moc','hoa','tho','kim','thuy'].map(k=>
+  `<i style="background:var(${EL[FUSE[k].from].css})"></i> ${EL[FUSE[k].from].name} → <i style="background:var(${EL[k].css})"></i> ${EL[k].name} · <span>${cap(FUSE[k].name)}</span><br>`).join('');
 $('pads').innerHTML = SEAL_KEYS.map((k,i)=>`<button data-seal="${k}" title="${SEALS[k].name}">${SEALS[k].icon}<small>${i+1}</small></button>`).join('');
 $('pads').addEventListener('click',e=>{const b=e.target.closest('button'); if(b) keySeal(b.dataset.seal);});
 addEventListener('keydown',e=>{ if(e.target.tagName==='INPUT') return; const i='123456'.indexOf(e.key); if(i>=0) keySeal(SEAL_KEYS[i]); });
@@ -316,6 +342,7 @@ const SFX={
   beep(){ osc('triangle',440,440,.12,.14); },
   gong(){ osc('sine',196,190,1.6,.3); osc('sine',294,290,1.2,.14); osc('sine',523,515,.7,.06); hiss('bandpass',900,400,.5,.08,{q:2}); },
   shield(){ osc('sine',320,960,.3,.14); osc('triangle',640,1920,.3,.05); hiss('highpass',2500,6000,.35,.04); },
+  fuse(){ osc('sine',523,1047,.35,.14); osc('triangle',784,1568,.35,.07,{delay:.06}); hiss('highpass',2000,7000,.4,.06); },
   clash(){ hiss('highpass',5000,1200,.3,.18); osc('square',1400,300,.22,.07); osc('sine',2100,900,.3,.08); },
   cast(el,far){ const v=far?.45:1;
     if(el==='hoa'){ hiss('lowpass',300,2600,.55,.4*v,{attack:.08}); osc('sawtooth',120,70,.5,.16*v); }                       // lửa bùng
@@ -529,7 +556,7 @@ const geo={
 const shots=[]; let shake=0;
 class Shot{
   constructor(el,from,to,o){
-    Object.assign(this,{el,start:from.clone(),to,t:-(o.delay||0),dur:o.dur,dmg:o.dmg,side:o.side||0,arc:o.arc||0,big:!!o.big,id:o.id,incoming:!!o.incoming,dead:false});
+    Object.assign(this,{el,start:from.clone(),to,t:-(o.delay||0),dur:o.dur,dmg:o.dmg,side:o.side||0,arc:o.arc||0,big:!!o.big,id:o.id,incoming:!!o.incoming,dead:false,mix:o.mix??null,sc:o.mix!=null?1.45:1});
     const c=EL[el].color; this.g=new THREE.Group(); this.g.visible=false;
     if(el==='hoa'){ this.g.add(new THREE.Mesh(geo.ball,new THREE.MeshBasicMaterial({color:0xffd9a0})));
       this.g.add(new THREE.Mesh(geo.shell,new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:.45,blending:THREE.AdditiveBlending,depthWrite:false}))); }
@@ -548,7 +575,8 @@ class Shot{
     const e=this.el==='tho' ? k : k*k*(3-2*k)*.35+k*.65, bow=Math.sin(Math.PI*k);
     this.g.visible=true; p.lerpVectors(this.start,tgt,e).addScaledVector(UP,bow*this.arc).addScaledVector(sideV,bow*this.side);
     const v=_a.copy(p).sub(this.prev); if(v.lengthSq()>1e-8) this.g.lookAt(_b.copy(p).add(v));
-    this.g.scale.setScalar(Math.min(1,k*5+.3));
+    this.g.scale.setScalar(Math.min(1,k*5+.3)*this.sc);
+    if(this.mix!==null) for(let i=0;i<3;i++) emit(p.x+(Math.random()-.5)*.6,p.y+(Math.random()-.5)*.6,p.z+(Math.random()-.5)*.6,(Math.random()-.5)*1.2,(Math.random()-.5)*1.2,(Math.random()-.5)*1.2,this.mix,.6,.5,.4);
     if(this.el==='hoa') for(let i=0;i<5;i++) emit(p.x,p.y,p.z,(Math.random()-.5)*1.4,Math.random()*1.6,(Math.random()-.5)*1.4, i%2?c:0xffc06a, .5,.55,-1.2);
     else if(this.el==='thuy'){ this.ring.rotation.z+=dt*14; const a=this.t*22;
       for(let i=0;i<3;i++){ const b=a+i*2.094, ox=Math.cos(b)*.5, oy=Math.sin(b)*.5; emit(p.x+ox,p.y+oy,p.z, ox*1.2,oy*1.2,0, i?c:0xdff3ff, .55,.4,1.5); } }
@@ -567,15 +595,16 @@ class Shot{
     burst(p,c,(this.big?140:45)*(near?.5:1),this.big?9:6,.8,near?.35:.6, this.el==='tho'?9:(this.el==='thuy'?6:1.5));
     burst(p,0xffffff,this.big?30:10,this.big?5:3,.35,.4);
     shock(p,c,(this.big?4.5:2.2)*(near?.5:1));
+    if(this.mix!==null){ burst(p,this.mix,(this.big?110:35)*(near?.5:1),this.big?11:7,.9,near?.35:.6,2); shock(p,this.mix,(this.big?6.5:3)*(near?.5:1)); shake=Math.max(shake,this.big?.5:.2); }
     flash.position.copy(p); flash.color.setHex(c); flash.intensity=Math.max(flash.intensity,this.big?60:25);
     shake=Math.max(shake,(this.big?(this.el==='tho'?.42:.28):.12)*(near?1.4:1));
     if(!this.incoming) SFX.impact(this.el,this.big);
     if(this.incoming) onIncomingImpact(this,p); else onOutgoingImpact(this,p);
   }
 }
-function launch(el,id,incoming){
-  const from = incoming ? opCenter() : handWorld, to = incoming ? ()=>PVEC : opCenter;
-  for(const o of volley(el)) shots.push(new Shot(el,from,to,{...o,id,incoming}));
+function launch(el,id,incoming,fuse){
+  const from = incoming ? opCenter() : handWorld, to = incoming ? ()=>PVEC : opCenter, mix = fuse ? EL[FUSE[el].from].color : null;
+  for(const o of volley(el,fuse)) shots.push(new Shot(el,from,to,{...o,id,incoming,mix}));
 }
 function clearShots(){ for(const s of shots) s.remove(); shots.length=0; }
 
@@ -597,12 +626,15 @@ function cast(el){
   const me=S.me;
   if(me.chakra<COST_SPELL){ toast('THIẾU THỂ LỰC'); SFX.deny(); send({t:'seal',s:null}); return; }
   me.chakra-=COST_SPELL; me.aura=el; auraHud('meAura',el);
-  toast(EL[el].spell, el); SFX.cast(el);
+  const fuse = !!(me.primer && S.T<me.primer.until && FUSE[el].from===me.primer.el);   // chiêu trước sinh ra hệ này → chiêu hợp
+  me.primer = fuse ? null : {el, until:S.T+COMBO_WINDOW};
+  toast(fuse?FUSE[el].name:EL[el].spell, el); SFX.cast(el);
   burst(handWorld,EL[el].color,40,3,.5,.35);
+  if(fuse){ SFX.cast(FUSE[el].from); SFX.fuse(); burst(handWorld,EL[FUSE[el].from].color,60,4.5,.6,.4); shake=Math.max(shake,.15); }
   // phá chiêu: chiêu của mình khắc hệ chiêu đang bay tới thì chiêu đó tan
   const ids=new Set(); for(const s of shots) if(s.incoming && !s.dead && EL[el].beats===s.el){ s.kill(); ids.add(s.id); }
   if(ids.size){ floatText(innerWidth/2, innerHeight*.42, 'PHÁ CHIÊU', el); SFX.clash(); send({t:'cancel',ids:[...ids]}); }
-  const id=++castId; launch(el,id,false); send({t:'cast',el,id});
+  const id=++castId; launch(el,id,false,fuse); send({t:'cast',el,id,fuse});
   if(S.kind==='bot') botOnPlayerCast();
 }
 function shield(){
@@ -656,8 +688,10 @@ function recv(m){
   if(m.t==='bye'){ opponentLeft(); return; }
   if(S.phase!=='fight') return;
   if(m.t==='seal'){ op.seal=m.s; }
-  else if(m.t==='cast'){ op.aura=m.el; op.seal=null; op.say=EL[m.el].spell; op.sayUntil=S.T+.9; foeCast=1; auraHud('opAura',m.el);
-    burst(opCenter(),EL[m.el].color,30,3,.5,.4); SFX.cast(m.el,true); launch(m.el,m.id,true); }
+  else if(m.t==='cast'){ const fuse=!!m.fuse; op.aura=m.el; op.seal=null; op.say=fuse?FUSE[m.el].name:EL[m.el].spell; op.sayUntil=S.T+(fuse?1.3:.9); foeCast=1; auraHud('opAura',m.el);
+    op.primer = fuse ? null : {el:m.el, until:S.T+COMBO_WINDOW};
+    burst(opCenter(),EL[m.el].color,30,3,.5,.4); SFX.cast(m.el,true); if(fuse){ SFX.fuse(); burst(opCenter(),EL[FUSE[m.el].from].color,50,4,.6,.5); }
+    launch(m.el,m.id,true,fuse); }
   else if(m.t==='shield'){ op.shieldUntil=S.T+SHIELD_DUR; op.seal=null; SFX.shield(); }
   else if(m.t==='hit'){ op.hp=m.hp; showOpHit(m.dmg,m.tag,m.el,opCenter()); }
   else if(m.t==='cancel'){ let n=0; for(const s of shots) if(!s.incoming && !s.dead && m.ids.includes(s.id)){ s.kill(); n++; }
@@ -682,15 +716,18 @@ function botStep(dt){
     if(S.T>=bot.pending.at){ const el=bot.pending.el; bot.pending=null; op.chakra-=COST_SPELL;
       let n=0; for(const s of shots) if(!s.incoming && !s.dead && EL[el].beats===s.el){ s.kill(); n++; }   // máy phá chiêu của mình
       if(n){ floatText(innerWidth/2, innerHeight*.36, 'BỊ PHÁ CHIÊU'); SFX.clash(); }
-      recv({t:'cast',el,id:++bot.id}); bot.next=S.T+rnd(b.gap[0],b.gap[1]); }
+      const fuse=!!(op.primer && S.T<op.primer.until && FUSE[el].from===op.primer.el);
+      recv({t:'cast',el,id:++bot.id,fuse}); bot.next=S.T+rnd(b.gap[0],b.gap[1]); }
     return;
   }
   if(S.T>=bot.next && op.chakra>=COST_SPELL){
     let el=EL_KEYS[Math.floor(Math.random()*5)];
     if(Math.random()<b.smart){
       const flying=shots.find(s=>!s.incoming && !s.dead && s.t>=0);
-      const want=flying ? flying.el : S.me.aura;                       // ưu tiên phá chiêu đang bay, sau đó khắc hộ thân
-      const counter=want && EL_KEYS.find(k=>EL[k].beats===want); if(counter) el=counter;
+      const primed = op.primer && S.T+b.tele<op.primer.until && EL_KEYS.find(k=>FUSE[k].from===op.primer.el);
+      const want=flying ? flying.el : S.me.aura;                       // ưu tiên: phá chiêu đang bay → nối chiêu hợp → khắc hộ thân
+      const counter=want && EL_KEYS.find(k=>EL[k].beats===want);
+      if(flying && counter) el=counter; else if(primed) el=primed; else if(counter) el=counter;
     }
     bot.pending={el, at:S.T+b.tele}; recv({t:'seal', s:EL[el].chain[0]});
   }
@@ -803,11 +840,18 @@ function step(dt, now){
   $('opHp').firstElementChild.style.width=(op.hp/op.max*100)+'%';
   $('hold').firstElementChild.style.width=(Math.min(1,S.holdP)*100)+'%';
   if(S.input==='camera') $('now').innerHTML = !S.handSeen ? 'Đưa tay vào khung hình' : S.cand ? `Đang thấy: <b>${SEALS[S.cand].icon} ${SEALS[S.cand].name}</b>` : 'Chưa rõ ấn';
+  // mồi chiêu hợp của mình: nhắc hệ cần ra tiếp và thời gian còn lại
+  const pr = S.phase==='fight' && me.primer && T<me.primer.until ? me.primer : null, nextEl = pr && EL_KEYS.find(k=>FUSE[k].from===pr.el);
+  const ptxt = pr ? `${EL[pr.el].name} sinh ${EL[nextEl].name}: ra ${cap(EL[nextEl].spell)} trong ${(pr.until-T).toFixed(1)}s → ${FUSE[nextEl].name}` : '';
+  if($('primer').textContent!==ptxt){ $('primer').textContent=ptxt; if(pr) $('primer').style.setProperty('--el',cssVar(nextEl)); }
+  if(step.fuseRow!==nextEl){ step.fuseRow=nextEl; document.querySelectorAll('.row').forEach(r=>r.classList.toggle('fuse', !!nextEl && r.dataset.el===nextEl)); }
   const tag=$('opTag'), say=T<op.sayUntil;
   if(playing && body.visible && (op.seal||say)){ const v=_a.set(foe.position.x,3.9,foe.position.z).project(camera);
     tag.style.display='block'; tag.style.left=(v.x*.5+.5)*innerWidth+'px'; tag.style.top=(-v.y*.5+.5)*innerHeight+'px';
     tag.style.setProperty('--el', op.aura?cssVar(op.aura):'#fff');
-    tag.innerHTML = say ? `<small>${op.say}</small>` : `${SEALS[op.seal].icon} → ?`; }
+    const sEl = op.seal && EL_KEYS.find(k=>EL[k].chain[0]===op.seal);
+    const warn = sEl && op.primer && T<op.primer.until && FUSE[sEl].from===op.primer.el;      // đối thủ sắp nối chiêu hợp
+    tag.innerHTML = say ? `<small>${op.say}</small>` : `${SEALS[op.seal].icon} → ?`+(warn?'<small>CHIÊU HỢP</small>':''); }
   else tag.style.display='none';
 }
 let last=performance.now();
@@ -827,8 +871,8 @@ function loop(now){
 /* ================= Trận đấu ================= */
 function beginMatch(){
   const practice = S.kind==='bot' && BOTS[S.bot].passive;
-  Object.assign(S.me,{hp:HP_MAX,chakra:CHAKRA_MAX,aura:null,shieldUntil:0});
-  Object.assign(S.op,{max:practice?TARGET_HP:HP_MAX,chakra:CHAKRA_MAX,aura:practice?'hoa':null,shieldUntil:0,seal:null,sayUntil:0,down:0});
+  Object.assign(S.me,{hp:HP_MAX,chakra:CHAKRA_MAX,aura:null,shieldUntil:0,primer:null});
+  Object.assign(S.op,{max:practice?TARGET_HP:HP_MAX,chakra:CHAKRA_MAX,aura:practice?'hoa':null,shieldUntil:0,primer:null,seal:null,sayUntil:0,down:0});
   S.op.hp=S.op.max; S.seq=null; S.ko=0; clearShots(); body.visible=true;
   document.body.classList.remove('menu'); $('over').style.display='none';
   $('opName').textContent = S.kind==='room' ? 'Đối thủ' : BOTS[S.bot].name;
@@ -910,7 +954,7 @@ $('btnJoin').onclick=async()=>{
 refreshSeqHud();
 window.__game={S,commit,feedSeal,step,recv,beginMatch,classifySeal,synthHand,shots,render:()=>composer.render(),
   attachLink(fn){ S.kind='room'; link=fn; }, setInput,
-  setQuality, quality:()=>qual, AU, SFX,
+  setQuality, quality:()=>qual, AU, SFX, FUSE,
   setHands(h){ hands=h; S.handSeen=h.length>0; h.forEach((x,i)=>rigFromCamera(rigs[i],x.lm,x.wl)); }};
 requestAnimationFrame(loop);
 </script>

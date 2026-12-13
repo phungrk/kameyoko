@@ -88,6 +88,7 @@
   button.b{font:inherit;font-size:15px;font-weight:700;padding:11px 18px;border-radius:999px;cursor:pointer;border:1px solid var(--line);background:transparent;color:var(--text)}
   button.b:hover{background:rgba(255,255,255,.08)}
   button.b.sel,button.b.pri{background:#fff;color:#0a0d16}
+  button.b.hand{font-size:13px;padding:7px 13px}
   button.b:disabled{opacity:.35;cursor:not-allowed}
   #code{font:inherit;font-size:16px;font-weight:700;letter-spacing:.3em;text-transform:uppercase;text-align:center;width:120px;padding:10px;border-radius:999px;border:1px solid var(--line);background:rgba(0,0,0,.4);color:var(--text)}
   #roomMsg b{font-size:30px;letter-spacing:.3em;color:#fff;display:block;margin:6px 0 2px;-webkit-user-select:text;user-select:text}
@@ -173,6 +174,8 @@
        Ra hai chiêu tương sinh liền nhau để tạo chiêu hợp mạnh gần gấp đôi.</p>
     <fieldset><legend>1 · Điều khiển</legend>
       <div class="btns"><button class="b" id="btnCam">📷 Camera</button><button class="b" id="btnKeys">⌨️ Phím 1–6</button></div>
+      <div class="btns" style="margin-top:10px"><span style="font-size:13px;color:var(--dim)">Tay ra ấn:</span>
+        <button class="b hand" data-hand="auto">Tay nào cũng được</button><button class="b hand" data-hand="left">Tay trái</button><button class="b hand" data-hand="right">Tay phải</button></div>
       <div class="msg" id="camMsg"></div>
     </fieldset>
     <fieldset><legend>2 · Đấu với máy</legend>
@@ -291,7 +294,9 @@ const S = {
   op:{hp:HP_MAX, max:HP_MAX, chakra:CHAKRA_MAX, aura:null, shieldUntil:0, primer:null, seal:null, sayUntil:0, say:'', down:0},
   seq:null, seqAt:0, cand:null, candSince:0, candSeen:0, held:false, holdP:0,
   ko:0, handSeen:false, detFps:0, keySeal:null,
+  hand:'auto', castSide:null,          // tay ra ấn: 'auto' (tay nào cũng được), 'left', 'right'
 };
+try{ const h=localStorage.getItem('ketan-hand'); if(h==='left'||h==='right') S.hand=h; }catch(e){}
 const $=id=>document.getElementById(id);
 const cssVar=k=>getComputedStyle(document.documentElement).getPropertyValue(EL[k].css).trim();
 const rnd=(a,b)=>a+Math.random()*(b-a);
@@ -517,6 +522,19 @@ const orbMat=new THREE.MeshBasicMaterial({color:0xffffff, transparent:true, opac
 const orb=new THREE.Mesh(new THREE.SphereGeometry(.09,20,14), orbMat); scene.add(orb);
 const orbLight=new THREE.PointLight(0xffffff, 0, 6, 2); scene.add(orbLight);
 const _ndc=new THREE.Vector3(), _anchor=new THREE.Vector3();
+// Chọn tay ra ấn trong các tay camera thấy. Đặt hands.cast=true nếu có tay hợp lệ, castRig là vị trí của nó.
+function pickCastHand(){
+  S.handSeen=hands.length>0; hands.cast=false;
+  if(!hands.length){ S.castSide=null; return; }
+  if(S.hand==='auto'){        // tay nào cũng được: giữ tay đang dùng, chỉ đổi khi tay đó không có ấn mà tay kia có
+    if(hands.length<2) castRig=0; else if(!hands[castRig].seal && hands[1-castRig].seal) castRig=1-castRig;
+    hands.cast=true;
+  } else {
+    const i=hands.findIndex(h=>h.side===S.hand);
+    if(i>=0){ castRig=i; hands.cast=true; } else castRig=0;
+  }
+  S.castSide = hands.cast ? hands[castRig].side : null;
+}
 function rigFromCamera(rig, lm, wl){
   // gương ngang + lật trục để thành góc nhìn của chính người chơi (thấy mu bàn tay khi xoè lòng bàn tay về camera)
   _ndc.set((1-lm[9].x)*2-1, -(lm[9].y*2-1), .5).unproject(camera).sub(camera.position).normalize();
@@ -525,9 +543,9 @@ function rigFromCamera(rig, lm, wl){
 }
 const SYNTH=Object.fromEntries([...SEAL_KEYS,'rest','relax'].map(k=>[k,synthHand(k==='rest'?null:k)]));
 function rigFromKeys(rig, t){
-  const w=SYNTH[S.keySeal||'rest'], c=Math.cos(-.22), s=Math.sin(-.22);
-  _anchor.set(Math.min(.95,camera.aspect*.75)+Math.sin(t*1.3)*.03, .62+Math.sin(t*1.9)*.03, 4.05);
-  for(let i=0;i<21;i++){ const x=w[i].x*c-w[i].y*s, y=w[i].x*s+w[i].y*c; rig.tgt[i].set(x, y*.96+w[i].z*.28, w[i].z*.96-y*.28).multiplyScalar(HAND_SCALE).add(_anchor); }
+  const w=SYNTH[S.keySeal||'rest'], fl=S.hand==='left'?-1:1, c=Math.cos(-.22*fl), s=Math.sin(-.22*fl);
+  _anchor.set(fl*Math.min(.95,camera.aspect*.75)+Math.sin(t*1.3)*.03, .62+Math.sin(t*1.9)*.03, 4.05);
+  for(let i=0;i<21;i++){ const wx=w[i].x*fl, x=wx*c-w[i].y*s, y=wx*s+w[i].y*c; rig.tgt[i].set(x, y*.96+w[i].z*.28, w[i].z*.96-y*.28).multiplyScalar(HAND_SCALE).add(_anchor); }
 }
 
 /* ---- Hạt ---- */
@@ -772,7 +790,7 @@ async function startCamera(){
   $('camMsg').textContent='Đang tải bộ nhận diện tay…';
   const {FilesetResolver,HandLandmarker}=await import(MP+'/vision_bundle.mjs');
   const files=await FilesetResolver.forVisionTasks(MP+'/wasm');
-  const make=delegate=>HandLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:MODEL,delegate},runningMode:'VIDEO',numHands:1,
+  const make=delegate=>HandLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:MODEL,delegate},runningMode:'VIDEO',numHands:2,
     minHandDetectionConfidence:.6,minHandPresenceConfidence:.6,minTrackingConfidence:.6});
   try{ landmarker=await make('GPU'); }catch(e){ landmarker=await make('CPU'); }
   overlay.width=video.videoWidth||640; overlay.height=video.videoHeight||480;
@@ -786,13 +804,13 @@ function detect(now){
   detMs=detMs*.8+(performance.now()-t0)*.2; detNext=now+Math.max(45, detMs*3);
   detCount++; if(now-detClock>1000){ S.detFps=Math.round(detCount*1000/(now-detClock)); detCount=0; detClock=now; }
   const W=overlay.width,H=overlay.height; octx.clearRect(0,0,W,H);
-  hands=(res.landmarks||[]).map((lm,i)=>({lm, wl:res.worldLandmarks[i], seal:classifySeal(res.worldLandmarks[i])})).slice(0,2);
-  S.handSeen=hands.length>0;
-  for(const h of hands){ octx.strokeStyle='rgba(120,220,255,.9)'; octx.lineWidth=3; octx.beginPath();
-    for(const [a,b] of BONES){ octx.moveTo(h.lm[a].x*W,h.lm[a].y*H); octx.lineTo(h.lm[b].x*W,h.lm[b].y*H); } octx.stroke(); }
-  // tay ra ấn: giữ nguyên tay đang dùng; chỉ đổi khi tay đó không có ấn mà tay kia có
-  if(hands.length<2) castRig=0; else if(!hands[castRig].seal && hands[1-castRig].seal) castRig=1-castRig;
-  feedSeal(hands.length ? hands[castRig].seal : null, now);
+  // Thư viện gắn nhãn trái/phải với giả định ảnh đã lật gương; ở đây đưa vào ảnh chưa lật nên phải đổi ngược nhãn
+  const sideOf=i=>{ const c=(res.handedness||res.handednesses||[])[i]?.[0]?.categoryName; return c==='Left'?'right':c==='Right'?'left':null; };
+  hands=(res.landmarks||[]).map((lm,i)=>({lm, wl:res.worldLandmarks[i], seal:classifySeal(res.worldLandmarks[i]), side:sideOf(i)})).slice(0,2);
+  pickCastHand();
+  hands.forEach((h,i)=>{ octx.strokeStyle = i===castRig && hands.cast ? 'rgba(120,220,255,.95)' : 'rgba(255,255,255,.35)'; octx.lineWidth=3; octx.beginPath();
+    for(const [a,b] of BONES){ octx.moveTo(h.lm[a].x*W,h.lm[a].y*H); octx.lineTo(h.lm[b].x*W,h.lm[b].y*H); } octx.stroke(); });
+  feedSeal(hands.cast ? hands[castRig].seal : null, now);
   hands.forEach((h,i)=>rigFromCamera(rigs[i],h.lm,h.wl));
 }
 
@@ -843,8 +861,9 @@ function step(dt, now){
   if(S.input==='camera'){ rigs.forEach((r,i)=>r.show(playing && i<hands.length)); }
   else if(S.input==='keys'){ rigFromKeys(rigs[0],T); rigs[0].show(playing); rigs[1].show(false); castRig=0; }
   else rigs.forEach(r=>r.show(false));
-  rigs.forEach((r,i)=>{ if(r.g.visible){ r.tint(i===castRig?hex:0xbfd0ff, i===castRig && !!st); r.update(dt); } });
-  const active=rigs[castRig].g.visible;
+  const castOk = S.input!=='camera' || !!hands.cast;
+  rigs.forEach((r,i)=>{ if(r.g.visible){ const mine=castOk && i===castRig; r.tint(mine?hex:0x8792b0, mine && !!st); r.update(dt); } });
+  const active=rigs[castRig].g.visible && (S.input!=='camera' || !!hands.cast);
   if(active) handWorld.copy(rigs[castRig].palm).add(_a.set(0,.05,-.32));
   orb.visible=active && S.phase==='fight'; orb.position.copy(handWorld); orbMat.color.setHex(st&&st!=='shield'?hex:0xffffff);
   orb.scale.setScalar((st?2.1:1)*(1+Math.sin(T*9)*.12)+S.holdP*(S.held?0:.8));
@@ -866,7 +885,10 @@ function step(dt, now){
   $('meHp').firstElementChild.style.width=(me.hp/HP_MAX*100)+'%'; $('meHpNum').textContent=me.hp;
   $('opHp').firstElementChild.style.width=(op.hp/op.max*100)+'%';
   $('hold').firstElementChild.style.width=(Math.min(1,S.holdP)*100)+'%';
-  if(S.input==='camera') $('now').innerHTML = !S.handSeen ? 'Đưa tay vào khung hình' : S.cand ? `Đang thấy: <b>${SEALS[S.cand].icon} ${SEALS[S.cand].name}</b>` : 'Chưa rõ ấn';
+  if(S.input==='camera'){ const nm={left:'Tay trái',right:'Tay phải'}, who=nm[S.castSide]||'Tay';
+    $('now').innerHTML = !S.handSeen ? (S.hand==='auto'?'Đưa tay vào khung hình':`Đưa ${nm[S.hand].toLowerCase()} vào khung hình`)
+      : !hands.cast ? `Đang chỉ nhận ${nm[S.hand].toLowerCase()}`
+      : S.cand ? `${who}: <b>${SEALS[S.cand].icon} ${SEALS[S.cand].name}</b>` : `${who}: chưa rõ ấn`; }
   // mồi chiêu hợp của mình: nhắc hệ cần ra tiếp và thời gian còn lại
   const pr = S.phase==='fight' && me.primer && T<me.primer.until ? me.primer : null, nextEl = pr && EL_KEYS.find(k=>FUSE[k].from===pr.el);
   const ptxt = pr ? `${EL[pr.el].name} sinh ${EL[nextEl].name}: ra ${cap(EL[nextEl].spell)} trong ${(pr.until-T).toFixed(1)}s → ${FUSE[nextEl].name}` : '';
@@ -936,6 +958,9 @@ function setInput(mode){
   document.querySelectorAll('.mode').forEach(b=>b.disabled=false);
 }
 document.querySelectorAll('.mode').forEach(b=>b.disabled=true);
+function setHand(h){ S.hand=h; try{ localStorage.setItem('ketan-hand',h); }catch(e){}
+  document.querySelectorAll('.hand').forEach(b=>b.classList.toggle('sel', b.dataset.hand===h)); }
+document.querySelectorAll('.hand').forEach(b=>b.onclick=()=>setHand(b.dataset.hand)); setHand(S.hand);
 $('btnKeys').onclick=()=>{ $('camMsg').textContent=''; setInput('keys'); };
 $('btnCam').onclick=async()=>{
   if(landmarker){ setInput('camera'); return; }
@@ -1003,7 +1028,7 @@ function buildHelp(){
   $('helpBox').innerHTML = `
     <button class="b" id="helpClose" style="position:fixed;top:8px;left:12px;z-index:2;background:#0a0d16;padding:8px 16px">✕ Đóng</button>
     <h1>BẢNG CHIÊU</h1>
-    <p>Bàn tay trong hình là góc nhìn của chính mình, giống cánh tay trong trận. Vòng tròn nhỏ ở góc là thời gian giữ ấn: đầy vòng thì ấn được tính.</p>
+    <p>Bàn tay trong hình là góc nhìn của chính mình, giống cánh tay trong trận (chọn "Tay trái" ở menu thì hình đổi thành tay trái). Vòng tròn nhỏ ở góc là thời gian giữ ấn: đầy vòng thì ấn được tính.</p>
     <h2>1 · Sáu ấn tay</h2>
     <div class="seals">${SEAL_KEYS.map((k,i)=>`<div class="sealCard">${cv('seal:'+k,120,128).replace('<div class="cap"></div>','<div class="cap" hidden></div>')}<b>${SEALS[k].icon} ${SEALS[k].name}</b><span>${TIPS[k]}${S.input!=='camera'?` · phím ${i+1}`:''}</span></div>`).join('')}</div>
     <h2>2 · Năm chiêu và khiên · giữ ấn 1 rồi đổi sang ấn 2</h2>
@@ -1040,7 +1065,8 @@ function buildHelp(){
 function lerpPose(a,b,k,out){ const e=k*k*(3-2*k); for(let i=0;i<21;i++){ out[i].x=a[i].x+(b[i].x-a[i].x)*e; out[i].y=a[i].y+(b[i].y-a[i].y)*e; out[i].z=a[i].z+(b[i].z-a[i].z)*e; } return out; }
 function drawHand2D(c, pts, hex, glow, mix, holdP){
   const w=c.canvas.width, h=c.canvas.height, sc=h/.245, ca=Math.cos(.5), sa=Math.sin(.5), cb=Math.cos(-.28), sb=Math.sin(-.28);
-  const Q=pts.map(p=>{ const x=p.x*ca+p.z*sa, z0=-p.x*sa+p.z*ca; return {x:w*.5+x*sc, y:h*.9-(p.y*cb-z0*sb)*sc, z:p.y*sb+z0*cb}; });   // xoay nhẹ để thấy chiều sâu
+  const fl=S.hand==='left'?-1:1;
+  const Q=pts.map(p=>{ const x=(p.x*ca+p.z*sa)*fl, z0=-p.x*sa+p.z*ca; return {x:w*.5+x*sc, y:h*.9-(p.y*cb-z0*sb)*sc, z:p.y*sb+z0*cb}; });   // xoay nhẹ để thấy chiều sâu
   c.clearRect(0,0,w,h); c.lineCap='round'; c.lineJoin='round';
   if(glow>0){ const g=c.createRadialGradient(Q[9].x,Q[9].y,0,Q[9].x,Q[9].y,h*.62); g.addColorStop(0,hex); g.addColorStop(1,'transparent');
     c.globalAlpha=glow*.55; c.fillStyle=g; c.fillRect(0,0,w,h); c.globalAlpha=1; }
@@ -1078,7 +1104,7 @@ refreshSeqHud();
 window.__game={S,commit,feedSeal,step,recv,beginMatch,classifySeal,synthHand,shots,render:()=>composer.render(),
   attachLink(fn){ S.kind='room'; link=fn; }, setInput,
   setQuality, quality:()=>qual, AU, SFX, FUSE, helpTick, openHelp,
-  setHands(h){ hands=h; S.handSeen=h.length>0; h.forEach((x,i)=>rigFromCamera(rigs[i],x.lm,x.wl)); }};
+  setHands(h,now){ hands=h; pickCastHand(); if(now!==undefined) feedSeal(hands.cast?hands[castRig].seal:null, now); h.forEach((x,i)=>rigFromCamera(rigs[i],x.lm,x.wl)); return {cast:hands.cast, castRig, side:S.castSide}; }, setHand};
 requestAnimationFrame(loop);
 </script>
 </body>

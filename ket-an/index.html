@@ -810,8 +810,9 @@ function feedSeal(seal, now){
 /* ================= Tin nhắn từ đối thủ (máy hoặc người) ================= */
 function recv(m){
   const op=S.op;
-  if(m.t==='start'||m.t==='rematch'){ beginMatch(); return; }
-  if(m.t==='bye'){ opponentLeft(); return; }
+  if(m.t==='start'||m.t==='rematch'){ S.kind='room'; clearTimeout(room.joinTimer); beginMatch(); return; }
+  if(m.t==='bye'){ lostOpponent('Đối thủ đã rời phòng.'); return; }
+  if(m.t==='full'){ closeRoom(); roomMsg('Phòng này đang có trận đấu. Hãy chờ trận kết thúc hoặc nhờ bạn tạo phòng mới.'); return; }
   if(S.phase!=='fight') return;
   if(m.t==='seal'){ op.seal=m.s; }
   else if(m.t==='cast'){ const fuse=!!m.fuse; op.aura=m.el; op.seal=null; op.say=fuse?FUSE[m.el].name:EL[m.el].spell; op.sayUntil=S.T+(fuse?1.3:.9); foeCast=1; auraHud('opAura',m.el);
@@ -1058,10 +1059,10 @@ function endMatch(win){
   setTimeout(()=>{ if(S.phase==='over'){ clearShots(); $('over').style.display='grid'; } }, 900);
 }
 function toMenu(){
-  if(S.kind==='room'){ send({t:'bye'}); closeRoom(); }
-  S.phase='menu'; musicStop(); clearShots(); $('over').style.display='none'; document.body.classList.add('menu');
+  if(S.kind==='room'){ send({t:'bye'}); closeRoom(); roomMsg(''); }
+  leaveMatch();
 }
-function opponentLeft(){ if(S.phase==='menu') return; closeRoom(); toMenu(); $('roomMsg').textContent='Đối thủ đã rời phòng.'; }
+function leaveMatch(){ S.phase='menu'; musicStop(); clearShots(); $('over').style.display='none'; document.body.classList.add('menu'); }
 $('btnAgain').onclick=()=>{ if(S.kind==='room') send({t:'rematch'}); beginMatch(); };
 $('btnMenu').onclick=toMenu;
 
@@ -1088,35 +1089,80 @@ $('btnCam').onclick=async()=>{
 };
 document.querySelectorAll('[data-bot]').forEach(b=>b.onclick=()=>{ closeRoom(); S.kind='bot'; S.bot=b.dataset.bot; beginMatch(); });
 
-const room={peer:null, conn:null, code:''};
+/* ---- Phòng đấu 2 người (PeerJS): chủ phòng giữ mã, người kia nối thẳng tới ---- */
+const room={peer:null, conn:null, code:'', role:null, joinTimer:null, pingTimer:null, lastHeard:0};
 const PEER_SRC='https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
 function loadPeer(){ return window.Peer ? Promise.resolve() : new Promise((ok,no)=>{ const s=document.createElement('script'); s.src=PEER_SRC; s.onload=ok;
-  s.onerror=()=>no(new Error('Không tải được thư viện kết nối')); document.head.appendChild(s); }); }
-function closeRoom(){ link=null; try{ room.conn?.close(); room.peer?.destroy(); }catch(e){} room.peer=room.conn=null; }
-function wire(conn){
-  room.conn=conn; conn.on('data',recv); conn.on('close',opponentLeft);
-  link=msg=>{ if(conn.open) conn.send(msg); };
+  s.onerror=()=>no(new Error('Không tải được thư viện kết nối. Kiểm tra mạng rồi thử lại.')); document.head.appendChild(s); }); }
+const roomMsg=html=>{ $('roomMsg').innerHTML=html; };
+const hostBanner=note=>roomMsg(`Mã phòng<b>${room.code}</b>${note||'Gửi mã cho bạn rồi giữ trang này mở.'}`);
+// Đóng hẳn phòng. Gỡ tham chiếu TRƯỚC khi đóng để các sự kiện "close" đến sau biết là mình chủ động đóng.
+function closeRoom(){
+  link=null; clearTimeout(room.joinTimer); clearInterval(room.pingTimer);
+  const {conn,peer}=room; room.peer=room.conn=null; room.role=null; $('btnJoin').disabled=!S.input;
+  try{ conn?.close(); }catch(e){} try{ peer?.destroy(); }catch(e){}
 }
-const peerErr=e=>{ $('roomMsg').textContent = e.type==='peer-unavailable' ? 'Không tìm thấy phòng với mã này.' : e.type==='unavailable-id' ? 'Mã phòng bị trùng, hãy tạo lại.' : 'Lỗi kết nối: '+(e.type||e.message); };
+// Bỏ kết nối với đối thủ nhưng giữ phòng (mã vẫn dùng được). Chỉ chủ phòng dùng.
+function dropConn(){ link=null; clearInterval(room.pingTimer); const c=room.conn; room.conn=null; try{ c?.close(); }catch(e){} }
+function wire(conn){
+  room.conn=conn; room.lastHeard=performance.now();
+  conn.on('data',m=>{ if(room.conn!==conn || !m) return; room.lastHeard=performance.now(); if(m.t!=='ping') recv(m); });
+  conn.on('close',()=>{ if(room.conn===conn) lostOpponent('Đối thủ đã rời phòng.'); });
+  conn.on('error',()=>{ if(room.conn===conn) lostOpponent('Kết nối với đối thủ bị lỗi.'); });
+  link=msg=>{ if(room.conn===conn && conn.open) conn.send(msg); };
+  // nhịp tim: 2 giây gửi một lần, quá 9 giây không nghe thấy gì thì coi như mất kết nối (máy bên kia tắt màn hình, rớt mạng...)
+  clearInterval(room.pingTimer);
+  room.pingTimer=setInterval(()=>{ if(room.conn!==conn || !conn.open) return; conn.send({t:'ping'});
+    if(performance.now()-room.lastHeard>9000) lostOpponent('Mất kết nối với đối thủ.'); }, 2000);
+}
+function lostOpponent(msg){
+  const inMatch = S.kind==='room' && S.phase!=='menu';
+  if(room.role==='host'){ dropConn(); if(inMatch) leaveMatch(); hostBanner(msg+' Phòng vẫn mở, bạn có thể vào lại bằng mã này.'); }
+  else { closeRoom(); if(inMatch) leaveMatch(); roomMsg(inMatch ? msg : 'Không vào được phòng: chủ phòng đã đóng kết nối. Hãy thử lại.'); }
+}
+// Kết nối tới máy chủ ghép phòng hay rớt khi chuyển sang ứng dụng khác để gửi mã. Rớt thì tự nối lại để mã phòng còn hiệu lực.
+function keepSignal(peer){ setTimeout(()=>{ if(room.peer===peer && !peer.destroyed && peer.disconnected){ try{ peer.reconnect(); }catch(e){} } }, 800); }
+for(const ev of ['visibilitychange','online','focus']) addEventListener(ev,()=>{ if(room.peer && document.visibilityState!=='hidden') keepSignal(room.peer); });
+function peerErr(e,peer){
+  if(room.peer!==peer) return;
+  const inMatch = S.kind==='room' && S.phase!=='menu', t=e.type;
+  if(t==='peer-unavailable'){ closeRoom(); roomMsg('Không tìm thấy phòng với mã này. Kiểm tra lại mã và nhờ chủ phòng giữ trang có mã phòng đang mở.'); }
+  else if(t==='unavailable-id'){ closeRoom(); roomMsg('Mã phòng bị trùng. Hãy bấm "Tạo phòng" lần nữa.'); }
+  else if(t==='browser-incompatible'){ closeRoom(); roomMsg('Trình duyệt này không hỗ trợ kết nối trực tiếp. Hãy thử Chrome hoặc Safari bản mới.'); }
+  else if(['network','server-error','socket-error','socket-closed','disconnected'].includes(t)){
+    if(inMatch) return;                                   // trận đang chạy đi đường riêng, không phụ thuộc máy chủ ghép phòng
+    if(room.role==='host') hostBanner('Đang mất kết nối tới máy chủ ghép phòng, game tự nối lại. Nếu bạn chưa vào được, chờ vài giây rồi thử lại.');
+    else { closeRoom(); roomMsg('Không kết nối được tới máy chủ ghép phòng. Kiểm tra mạng rồi bấm "Vào phòng" lại.'); } }
+  else if(!inMatch){ if(room.role!=='host') closeRoom(); roomMsg('Lỗi kết nối ('+(t||e.message)+'). Thử lại, hoặc đổi một máy sang mạng khác (4G hoặc Wi-Fi khác).'); }
+}
 $('btnHost').onclick=async()=>{
-  closeRoom(); $('roomMsg').textContent='Đang tạo phòng…';
-  try{ await loadPeer(); }catch(e){ $('roomMsg').textContent=e.message; return; }
+  closeRoom(); roomMsg('Đang tạo phòng…');
+  try{ await loadPeer(); }catch(e){ roomMsg(e.message); return; }
   const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789'; room.code=Array.from({length:4},()=>A[Math.floor(Math.random()*A.length)]).join('');
-  room.peer=new Peer('ketan-'+room.code);
-  room.peer.on('open',()=>{ $('roomMsg').innerHTML=`Mã phòng<b>${room.code}</b>Gửi mã cho bạn rồi giữ nguyên màn hình này.`; });
-  room.peer.on('connection',conn=>{ if(room.conn){ conn.close(); return; } wire(conn);
-    conn.on('open',()=>{ S.kind='room'; link({t:'start'}); beginMatch(); }); });
-  room.peer.on('error',peerErr);
+  room.role='host'; const peer=room.peer=new Peer('ketan-'+room.code);
+  peer.on('open',()=>{ if(room.peer===peer && !room.conn) hostBanner(); });
+  peer.on('connection',conn=>{
+    if(room.peer!==peer) return;
+    if(room.conn && room.conn.open && S.kind==='room' && S.phase!=='menu'){       // đang có trận: báo người đến sau là phòng đầy
+      conn.on('open',()=>{ try{ conn.send({t:'full'}); }catch(e){} setTimeout(()=>{ try{ conn.close(); }catch(e){} },400); }); return; }
+    dropConn(); wire(conn); hostBanner('Bạn đang vào phòng…');                     // kết nối cũ bỏ dở (bấm lại, tải lại trang) thì thay bằng kết nối mới
+    conn.on('open',()=>{ if(room.conn!==conn) return; S.kind='room'; link({t:'start'}); hostBanner(); beginMatch(); });
+  });
+  peer.on('disconnected',()=>keepSignal(peer)); peer.on('error',e=>peerErr(e,peer));
 };
 $('btnJoin').onclick=async()=>{
-  const code=$('code').value.trim().toUpperCase(); if(code.length!==4){ $('roomMsg').textContent='Nhập đủ 4 ký tự mã phòng.'; return; }
-  closeRoom(); $('roomMsg').textContent='Đang vào phòng…';
-  try{ await loadPeer(); }catch(e){ $('roomMsg').textContent=e.message; return; }
-  room.code=code; room.peer=new Peer();
-  room.peer.on('open',()=>{ const conn=room.peer.connect('ketan-'+code,{reliable:true}); wire(conn); S.kind='room';
-    conn.on('open',()=>{ $('roomMsg').textContent='Đã kết nối, chờ chủ phòng bắt đầu…'; }); });
-  room.peer.on('error',peerErr);
+  const code=$('code').value.trim().toUpperCase(); if(code.length!==4){ roomMsg('Nhập đủ 4 ký tự mã phòng.'); return; }
+  closeRoom(); $('btnJoin').disabled=true; roomMsg('Đang vào phòng…');
+  try{ await loadPeer(); }catch(e){ $('btnJoin').disabled=!S.input; roomMsg(e.message); return; }
+  room.role='join'; room.code=code; const peer=room.peer=new Peer();
+  room.joinTimer=setTimeout(()=>{ if(room.peer!==peer) return; closeRoom();
+    roomMsg('Chưa vào được phòng sau 20 giây. Kiểm tra lại mã, nhờ chủ phòng giữ trang có mã phòng đang mở, hoặc đổi một máy sang mạng khác (4G hoặc Wi-Fi khác).'); }, 20000);
+  peer.on('open',()=>{ if(room.peer!==peer) return;
+    const conn=peer.connect('ketan-'+code,{reliable:true, serialization:'json'}); wire(conn);
+    conn.on('open',()=>{ if(room.conn===conn) roomMsg('Đã kết nối, chờ chủ phòng bắt đầu…'); }); });
+  peer.on('disconnected',()=>keepSignal(peer)); peer.on('error',e=>peerErr(e,peer));
 };
+$('code').addEventListener('keydown',e=>{ if(e.key==='Enter' && !$('btnJoin').disabled) $('btnJoin').click(); });
 
 /* ================= Bảng cheatsheet + hoạt hình kết ấn ================= */
 const TIPS={quyen:'Nắm chặt cả bàn tay',chuong:'Xoè 5 ngón, lòng bàn tay hướng về camera',kiem:'Duỗi ngón trỏ và ngón giữa',chi:'Chỉ duỗi ngón trỏ',sung:'Duỗi ngón trỏ và ngón út',vong:'Chạm đầu ngón cái vào ngón trỏ, ba ngón kia duỗi'};
@@ -1217,7 +1263,7 @@ if(location.hash==='#huong-dan') openHelp();
 applyTheme(LIGHT);
 refreshSeqHud();
 window.__game={S,commit,feedSeal,step,recv,beginMatch,classifySeal,synthHand,shots,render:()=>composer.render(),
-  attachLink(fn){ S.kind='room'; link=fn; }, setInput, readHand,
+  attachLink(fn){ S.kind='room'; link=fn; }, setInput, readHand, room,
   setQuality, quality:()=>qual, AU, SFX, FUSE, helpTick, openHelp, applyTheme,
   setHands(h,now){ hands=h; pickCastHand(); if(now!==undefined) feedSeal(hands.cast?hands[castRig].seal:null, now); h.forEach((x,i)=>rigFromCamera(rigs[i],x.lm,x.wl)); return {cast:hands.cast, castRig, side:S.castSide}; }, setHand};
 requestAnimationFrame(loop);

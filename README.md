@@ -31,12 +31,26 @@ Giới hạn cần biết:
 - Máy chủ ghép nối là dịch vụ miễn phí của PeerJS, không có cam kết về độ ổn định.
 - Game tin vào máy của người chơi, nên không chống được gian lận có chủ đích.
 
+## Bể vẽ chung (game cho trẻ em)
+
+Chơi tại: https://phungrk.github.io/kameyoko/be-ve-chung/
+
+Lấy cảm hứng từ Sketch Aquarium của teamLab. Mỗi bé vẽ một con cá, sứa hoặc cua trên máy của mình rồi thả vào một bể chung trên màn hình lớn.
+
+1. Mở link trên máy nối với màn hình lớn (TV, máy chiếu). Trang hiện một mã QR và mã bể 4 ký tự.
+2. Mỗi bé quét mã QR bằng điện thoại hoặc tablet, vẽ rồi bấm **Thả vào bể**.
+3. Trên màn hình lớn: chạm vào con vật thì nó bơi đi, bấm **Cho ăn** thì cá và cua bơi đến ăn.
+
+Kết nối dùng PeerJS giống Chưởng Mực: máy giữ bể phải mở trang suốt buổi chơi. Bể giữ 40 con vật mới nhất và lưu trong trình duyệt của máy giữ bể, nên tải lại trang không mất. Muốn dùng máy chủ ghép nối riêng, đặt `window.BV_PEER_OPTS = { host, port, path, secure }` trước khi nạp game.
+
 ## Cấu trúc
 
 | File | Vai trò |
 |---|---|
 | `index.html` | Toàn bộ game: giao diện, luật, hoạt cảnh, kết nối |
 | `peerjs.min.js` | Thư viện PeerJS 1.5.4 (giấy phép MIT, xem `LICENSE-peerjs.txt`) |
+| `be-ve-chung/index.html` | Game Bể vẽ chung |
+| `be-ve-chung/qrcode.js` | Thư viện qrcode-generator 1.4.4 (giấy phép MIT, xem `LICENSE-qrcode-generator.txt`) |
 | `.nojekyll` | Báo GitHub Pages phục vụ file nguyên trạng |
 
 Muốn dùng máy chủ ghép nối riêng, đặt `window.CM_PEER_OPTS = { host, port, path, secure }` trước khi nạp game.

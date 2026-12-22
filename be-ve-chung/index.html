@@ -88,6 +88,10 @@ body[data-view="ve"] #draw{display:block}
 .seg[aria-pressed="true"]{background:var(--foam);color:var(--ink);border-color:var(--foam)}
 .paper-wrap{position:relative;border-radius:18px;overflow:hidden;background:var(--paper);box-shadow:0 10px 0 rgba(5,37,54,.35)}
 #paper{display:block;width:100%;height:auto;aspect-ratio:4/3;touch-action:none;cursor:crosshair}
+.zoom{position:absolute;right:8px;bottom:8px;display:flex;gap:6px}
+.zoom button{min-width:42px;height:42px;padding:0 8px;border-radius:12px;border:2px solid rgba(233,251,255,.4);background:rgba(10,34,48,.82);color:var(--foam);font-family:var(--display);font-weight:700;font-size:1.05rem;cursor:pointer}
+.zoom #zoomReset{font-size:.85rem;min-width:56px}
+.zoom-tip{margin:-4px 0 0;font-size:.85rem;color:var(--mist)}
 #toast{position:absolute;inset:0;display:none;align-items:center;justify-content:center;padding:20px;text-align:center;background:rgba(10,74,102,.92);font-family:var(--display);font-weight:700;font-size:1.35rem;line-height:1.25}
 #toast.on{display:flex}
 .sw{width:40px;height:40px;border-radius:50%;border:3px solid rgba(233,251,255,.35);cursor:pointer;padding:0}
@@ -119,8 +123,14 @@ body[data-mode="host"] .client-only{display:none}
     </div>
     <div class="paper-wrap">
       <canvas id="paper" width="640" height="480" aria-label="Giấy vẽ. Tô theo hình nét đứt hoặc vẽ tự do."></canvas>
+      <div class="zoom" role="group" aria-label="Phóng to giấy">
+        <button type="button" id="zoomOut" aria-label="Thu nhỏ">−</button>
+        <button type="button" id="zoomReset" aria-label="Về cỡ vừa khung">100%</button>
+        <button type="button" id="zoomIn" aria-label="Phóng to">+</button>
+      </div>
       <div id="toast" role="status"></div>
     </div>
+    <p class="zoom-tip">Một ngón tay để vẽ. Hai ngón tay để phóng to và kéo giấy.</p>
     <div class="row" id="colors" role="group" aria-label="Màu"></div>
     <div class="row">
       <span role="group" aria-label="Cỡ bút" class="row" id="sizes"></span>
@@ -425,26 +435,61 @@ $("wipe").addEventListener("click",function(){
 /* ================= VẼ ================= */
 var paper=$("paper"),pc=paper.getContext("2d");
 var D={sp:0,c:4,w:1,strokes:[],cur:null,points:0};
+/* Phóng to giấy: một ngón để vẽ, hai ngón để phóng to và kéo giấy. */
+var V={z:1,ox:0,oy:0};   // tỉ lệ, và góc trên trái đang nhìn (đơn vị giấy)
+var touches=new Map(),pinch=null,pinchLock=false,curStart=0;
+function clampView(){
+  V.z=clamp(V.z,1,5);V.ox=clamp(V.ox,0,PW-PW/V.z);V.oy=clamp(V.oy,0,PH-PH/V.z);
+  $("zoomReset").textContent=Math.round(V.z*100)+"%";
+}
 function redraw(){
-  pc.setTransform(2,0,0,2,0,0);pc.clearRect(0,0,PW,PH);
+  pc.setTransform(1,0,0,1,0,0);pc.clearRect(0,0,paper.width,paper.height);
+  pc.setTransform(2*V.z,0,0,2*V.z,-V.ox*2*V.z,-V.oy*2*V.z);
   template(pc,D.sp);paint(pc,D.strokes);
 }
+function resetView(){V.z=1;V.ox=0;V.oy=0;clampView();redraw();}
+function paperXY(cx,cy){var r=paper.getBoundingClientRect();return [clamp((cx-r.left)/r.width*PW/V.z+V.ox,0,PW),clamp((cy-r.top)/r.height*PH/V.z+V.oy,0,PH)];}
+function holdAt(p,cx,cy){ // đặt điểm giấy p nằm đúng dưới vị trí (cx,cy) trên màn hình
+  var r=paper.getBoundingClientRect();V.ox=p[0]-(cx-r.left)/r.width*PW/V.z;V.oy=p[1]-(cy-r.top)/r.height*PH/V.z;clampView();redraw();
+}
+function zoomAt(cx,cy,z){var p=paperXY(cx,cy);V.z=clamp(z,1,5);holdAt(p,cx,cy);}
+function pinchInfo(){var a=[];touches.forEach(function(t){a.push(t);});
+  return {d:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)||1,mx:(a[0].x+a[1].x)/2,my:(a[0].y+a[1].y)/2};}
 function say(msg){$("drawMsg").textContent=msg||"";}
-function paperPoint(ev){var r=paper.getBoundingClientRect();return [clamp((ev.clientX-r.left)/r.width*PW,0,PW),clamp((ev.clientY-r.top)/r.height*PH,0,PH)];}
+function paperPoint(ev){return paperXY(ev.clientX,ev.clientY);}
 paper.addEventListener("pointerdown",function(ev){
   ev.preventDefault();
-  if(D.points>=MAX_POINTS){say("Giấy đầy nét rồi. Thả con vật vào bể nhé!");return;}
+  touches.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});
   try{paper.setPointerCapture(ev.pointerId);}catch(e){}
-  var p=paperPoint(ev);D.cur={c:D.c,w:D.w,p:[p[0],p[1]]};D.strokes.push(D.cur);D.points++;say("");redraw();
+  if(touches.size>=2){
+    // Ngón thứ hai chạm xuống: đây là phóng to, không phải vẽ. Bỏ nét vừa lỡ chấm của ngón đầu.
+    if(D.cur){if(performance.now()-curStart<350||D.cur.p.length<=12)D.strokes.pop();D.cur=null;recount();}
+    var i=pinchInfo();pinch={d:i.d,z:V.z,p:paperXY(i.mx,i.my)};pinchLock=true;redraw();return;
+  }
+  if(pinchLock)return;
+  if(D.points>=MAX_POINTS){say("Giấy đầy nét rồi. Thả con vật vào bể nhé!");return;}
+  var p=paperPoint(ev);D.cur={c:D.c,w:D.w,p:[p[0],p[1]]};curStart=performance.now();D.strokes.push(D.cur);D.points++;say("");redraw();
 });
 paper.addEventListener("pointermove",function(ev){
-  if(!D.cur||D.points>=MAX_POINTS)return;
+  var t=touches.get(ev.pointerId);if(t){t.x=ev.clientX;t.y=ev.clientY;}
+  if(pinch&&touches.size>=2){var i=pinchInfo();V.z=clamp(pinch.z*i.d/pinch.d,1,5);holdAt(pinch.p,i.mx,i.my);return;}
+  if(pinchLock||!D.cur||D.points>=MAX_POINTS)return;
   var p=paperPoint(ev),q=D.cur.p,n=q.length;
-  if(Math.hypot(p[0]-q[n-2],p[1]-q[n-1])<2)return;
+  if(Math.hypot(p[0]-q[n-2],p[1]-q[n-1])<2/V.z)return;
   q.push(p[0],p[1]);D.points++;redraw();
 });
-function endStroke(){D.cur=null;}
+function endStroke(ev){
+  touches.delete(ev.pointerId);
+  if(touches.size<2)pinch=null;
+  if(touches.size===0)pinchLock=false;
+  D.cur=null;
+}
 paper.addEventListener("pointerup",endStroke);paper.addEventListener("pointercancel",endStroke);
+paper.addEventListener("wheel",function(ev){ev.preventDefault();zoomAt(ev.clientX,ev.clientY,V.z*(ev.deltaY<0?1.2:1/1.2));},{passive:false});
+function zoomStep(f){var r=paper.getBoundingClientRect();zoomAt(r.left+r.width/2,r.top+r.height/2,V.z*f);}
+$("zoomIn").addEventListener("click",function(){zoomStep(1.5);});
+$("zoomOut").addEventListener("click",function(){zoomStep(1/1.5);});
+$("zoomReset").addEventListener("click",resetView);
 function press(group,btn){Array.prototype.forEach.call(group.children,function(b){b.setAttribute("aria-pressed",b===btn?"true":"false");});}
 COLORS.forEach(function(col,i){
   var b=document.createElement("button");b.type="button";b.className="sw";b.style.background=col;b.setAttribute("aria-label",COLOR_NAMES[i]);
@@ -476,7 +521,7 @@ $("release").addEventListener("click",function(){
   if(Date.now()-lastRelease<2000){say("Chờ một chút rồi thả tiếp nhé.");return;}
   lastRelease=Date.now();
   var c={id:newId(),sp:D.sp,name:nameEl.value.trim().slice(0,14),t:Date.now(),s:encode(D.strokes)};
-  D.strokes=[];D.points=0;redraw();say("");
+  D.strokes=[];D.points=0;resetView();say("");
   admit(c,true);
   var msg="Con vật của bé vừa vào bể.";
   if(CLIENT){

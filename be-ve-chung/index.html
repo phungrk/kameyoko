@@ -91,6 +91,8 @@ body[data-view="ve"] #draw{display:block}
 .zoom{position:absolute;right:8px;bottom:8px;display:flex;gap:6px}
 .zoom button{min-width:42px;height:42px;padding:0 8px;border-radius:12px;border:2px solid rgba(233,251,255,.4);background:rgba(10,34,48,.82);color:var(--foam);font-family:var(--display);font-weight:700;font-size:1.05rem;cursor:pointer}
 .zoom #zoomReset{font-size:.85rem;min-width:56px}
+.zoom #panBtn{font-size:.9rem;padding:0 12px}
+.zoom #panBtn[aria-pressed="true"]{background:var(--coral);border-color:var(--coral);color:var(--ink)}
 .zoom-tip{margin:-4px 0 0;font-size:.85rem;color:var(--mist)}
 #toast{position:absolute;inset:0;display:none;align-items:center;justify-content:center;padding:20px;text-align:center;background:rgba(10,74,102,.92);font-family:var(--display);font-weight:700;font-size:1.35rem;line-height:1.25}
 #toast.on{display:flex}
@@ -124,13 +126,14 @@ body[data-mode="host"] .client-only{display:none}
     <div class="paper-wrap">
       <canvas id="paper" width="640" height="480" aria-label="Giấy vẽ. Tô theo hình nét đứt hoặc vẽ tự do."></canvas>
       <div class="zoom" role="group" aria-label="Phóng to giấy">
+        <button type="button" id="panBtn" aria-pressed="false">Kéo giấy</button>
         <button type="button" id="zoomOut" aria-label="Thu nhỏ">−</button>
         <button type="button" id="zoomReset" aria-label="Về cỡ vừa khung">100%</button>
         <button type="button" id="zoomIn" aria-label="Phóng to">+</button>
       </div>
       <div id="toast" role="status"></div>
     </div>
-    <p class="zoom-tip">Một ngón tay để vẽ. Hai ngón tay để phóng to và kéo giấy.</p>
+    <p class="zoom-tip">Một ngón tay để vẽ. Hai ngón tay để phóng to và kéo giấy. Hoặc bật Kéo giấy rồi kéo bằng một ngón.</p>
     <div class="row" id="colors" role="group" aria-label="Màu"></div>
     <div class="row">
       <span role="group" aria-label="Cỡ bút" class="row" id="sizes"></span>
@@ -438,6 +441,8 @@ var D={sp:0,c:4,w:1,strokes:[],cur:null,points:0};
 /* Phóng to giấy: một ngón để vẽ, hai ngón để phóng to và kéo giấy. */
 var V={z:1,ox:0,oy:0};   // tỉ lệ, và góc trên trái đang nhìn (đơn vị giấy)
 var touches=new Map(),pinch=null,pinchLock=false,curStart=0;
+var panMode=false,drag=null;   // chế độ kéo giấy: một ngón (hoặc chuột) kéo giấy thay vì vẽ
+function setPan(on){panMode=on;drag=null;$("panBtn").setAttribute("aria-pressed",on?"true":"false");paper.style.cursor=on?"grab":"crosshair";}
 function clampView(){
   V.z=clamp(V.z,1,5);V.ox=clamp(V.ox,0,PW-PW/V.z);V.oy=clamp(V.oy,0,PH-PH/V.z);
   $("zoomReset").textContent=Math.round(V.z*100)+"%";
@@ -447,7 +452,7 @@ function redraw(){
   pc.setTransform(2*V.z,0,0,2*V.z,-V.ox*2*V.z,-V.oy*2*V.z);
   template(pc,D.sp);paint(pc,D.strokes);
 }
-function resetView(){V.z=1;V.ox=0;V.oy=0;clampView();redraw();}
+function resetView(){V.z=1;V.ox=0;V.oy=0;clampView();redraw();setPan(false);}
 function paperXY(cx,cy){var r=paper.getBoundingClientRect();return [clamp((cx-r.left)/r.width*PW/V.z+V.ox,0,PW),clamp((cy-r.top)/r.height*PH/V.z+V.oy,0,PH)];}
 function holdAt(p,cx,cy){ // đặt điểm giấy p nằm đúng dưới vị trí (cx,cy) trên màn hình
   var r=paper.getBoundingClientRect();V.ox=p[0]-(cx-r.left)/r.width*PW/V.z;V.oy=p[1]-(cy-r.top)/r.height*PH/V.z;clampView();redraw();
@@ -464,15 +469,17 @@ paper.addEventListener("pointerdown",function(ev){
   if(touches.size>=2){
     // Ngón thứ hai chạm xuống: đây là phóng to, không phải vẽ. Bỏ nét vừa lỡ chấm của ngón đầu.
     if(D.cur){if(performance.now()-curStart<350||D.cur.p.length<=12)D.strokes.pop();D.cur=null;recount();}
-    var i=pinchInfo();pinch={d:i.d,z:V.z,p:paperXY(i.mx,i.my)};pinchLock=true;redraw();return;
+    drag=null;var i=pinchInfo();pinch={d:i.d,z:V.z,p:paperXY(i.mx,i.my)};pinchLock=true;redraw();return;
   }
   if(pinchLock)return;
+  if(panMode||ev.button===1){drag=paperXY(ev.clientX,ev.clientY);return;}   // kéo giấy bằng một ngón, hoặc nút giữa của chuột
   if(D.points>=MAX_POINTS){say("Giấy đầy nét rồi. Thả con vật vào bể nhé!");return;}
   var p=paperPoint(ev);D.cur={c:D.c,w:D.w,p:[p[0],p[1]]};curStart=performance.now();D.strokes.push(D.cur);D.points++;say("");redraw();
 });
 paper.addEventListener("pointermove",function(ev){
   var t=touches.get(ev.pointerId);if(t){t.x=ev.clientX;t.y=ev.clientY;}
   if(pinch&&touches.size>=2){var i=pinchInfo();V.z=clamp(pinch.z*i.d/pinch.d,1,5);holdAt(pinch.p,i.mx,i.my);return;}
+  if(drag&&!pinchLock){holdAt(drag,ev.clientX,ev.clientY);return;}
   if(pinchLock||!D.cur||D.points>=MAX_POINTS)return;
   var p=paperPoint(ev),q=D.cur.p,n=q.length;
   if(Math.hypot(p[0]-q[n-2],p[1]-q[n-1])<2/V.z)return;
@@ -482,7 +489,7 @@ function endStroke(ev){
   touches.delete(ev.pointerId);
   if(touches.size<2)pinch=null;
   if(touches.size===0)pinchLock=false;
-  D.cur=null;
+  D.cur=null;drag=null;
 }
 paper.addEventListener("pointerup",endStroke);paper.addEventListener("pointercancel",endStroke);
 paper.addEventListener("wheel",function(ev){ev.preventDefault();zoomAt(ev.clientX,ev.clientY,V.z*(ev.deltaY<0?1.2:1/1.2));},{passive:false});
@@ -490,6 +497,11 @@ function zoomStep(f){var r=paper.getBoundingClientRect();zoomAt(r.left+r.width/2
 $("zoomIn").addEventListener("click",function(){zoomStep(1.5);});
 $("zoomOut").addEventListener("click",function(){zoomStep(1/1.5);});
 $("zoomReset").addEventListener("click",resetView);
+$("panBtn").addEventListener("click",function(){
+  if(!panMode&&V.z<=1.001){say("Giấy đang vừa khung. Phóng to trước rồi mới kéo được nhé.");return;}
+  say("");setPan(!panMode);
+});
+paper.addEventListener("auxclick",function(ev){ev.preventDefault();});
 function press(group,btn){Array.prototype.forEach.call(group.children,function(b){b.setAttribute("aria-pressed",b===btn?"true":"false");});}
 COLORS.forEach(function(col,i){
   var b=document.createElement("button");b.type="button";b.className="sw";b.style.background=col;b.setAttribute("aria-label",COLOR_NAMES[i]);

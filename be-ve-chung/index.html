@@ -38,7 +38,7 @@ body[data-view="be"] #tank{display:block}
 .tank-top h1{font-family:var(--display);font-weight:700;font-size:1.5rem;line-height:1.1;margin:0;text-shadow:0 2px 0 rgba(5,37,54,.5)}
 .pill{font-size:.85rem;padding:4px 12px;border-radius:999px;background:rgba(5,37,54,.6);color:var(--mist)}
 .pill[data-state="shared"]{color:#b9f5c8}
-.pill[data-state="local"]{color:#ffd9a0}
+.pill[data-state="local"],.pill[data-state="missing"]{color:#ffd9a0}
 .spacer{flex:1 1 auto}
 .tank-hint{position:absolute;left:16px;right:16px;bottom:14px;margin:0;text-align:right;font-size:.95rem;color:var(--ink);font-weight:700;pointer-events:none}
 #invite{position:absolute;left:16px;bottom:16px;display:flex;gap:14px;align-items:center;padding:12px 14px;border-radius:18px;background:rgba(5,37,54,.88);border:2px solid rgba(233,251,255,.3);max-width:calc(100% - 32px)}
@@ -61,9 +61,9 @@ body[data-view="be"] #tank{display:block}
     <span class="spacer"></span>
     <button class="btn" id="feed" type="button">Cho ăn</button>
     <a class="btn main" href="#ve">Vẽ con vật</a>
-    <button class="btn" id="inviteBtn" type="button">Mời bé vẽ</button>
+    <button class="btn host-only" id="inviteBtn" type="button">Mời bé vẽ</button>
     <button class="btn" id="full" type="button">Toàn màn hình</button>
-    <button class="btn" id="wipe" type="button">Dọn bể</button>
+    <button class="btn host-only" id="wipe" type="button">Dọn bể</button>
   </div>
   <aside id="invite" hidden aria-label="Mời bé vẽ">
     <canvas id="qr" width="132" height="132" aria-label="Mã QR mở trang vẽ"></canvas>
@@ -110,7 +110,7 @@ body[data-mode="host"] .client-only{display:none}
     <div class="draw-head">
       <h1>Vẽ một con vật</h1>
       <span class="pill client-only" id="link" data-state="connecting" role="status">Đang nối bể…</span>
-      <a class="btn host-only" href="#be">Xem bể</a>
+      <a class="btn" href="#be">Xem bể</a>
     </div>
     <div class="row" role="group" aria-label="Chọn con vật">
       <button class="seg" type="button" data-sp="0" aria-pressed="true">Cá</button>
@@ -248,8 +248,12 @@ function admit(c,enter){ // nhận một con vật thật vào bể
   if(!ents.has(c.id)) return false;
   kept.push(c);
   while(kept.length>MAX_SHOWN){ents.delete(kept.shift().id);}
-  saveKept();refreshSamples();return true;
+  if(!CLIENT){saveKept();tell({t:"add",c:c});}
+  refreshSamples();return true;
 }
+function clearTank(){ents.forEach(function(e,id){if(!e.sample)ents.delete(id);});kept=[];refreshSamples();}
+function tell(m){if(guests)guests.forEach(function(_,g){try{if(g.open)g.send(m);}catch(e){}});}
+function note(msg){var h=$("tankHint");h.textContent=msg;h.style.display="";clearTimeout(note.t);note.t=setTimeout(function(){h.style.display="none";},6000);}
 
 /* ================= BỂ ================= */
 var sea=$("sea"),g=sea.getContext("2d"),W=800,H=600,dpr=1,sandH=70,bgGrad=null;
@@ -414,8 +418,7 @@ $("wipe").addEventListener("click",function(){
   var b=$("wipe");
   if(Date.now()-wipeArmed>3000){wipeArmed=Date.now();b.textContent="Bấm lần nữa để xóa hết";setTimeout(function(){b.textContent="Dọn bể";},3000);return;}
   wipeArmed=0;b.textContent="Dọn bể";
-  ents.forEach(function(e,id){if(!e.sample)ents.delete(id);});
-  kept=[];saveKept();
+  clearTank();saveKept();tell({t:"wipe"});
   refreshSamples();
 });
 
@@ -474,15 +477,15 @@ $("release").addEventListener("click",function(){
   lastRelease=Date.now();
   var c={id:newId(),sp:D.sp,name:nameEl.value.trim().slice(0,14),t:Date.now(),s:encode(D.strokes)};
   D.strokes=[];D.points=0;redraw();say("");
+  admit(c,true);
+  var msg="Con vật của bé vừa vào bể.";
   if(CLIENT){
     if(outbox.length>=5)outbox.shift();
     outbox.push(c);
     var live=conn&&conn.open;flush();
-    toast(live?"Con vật đang bơi vào bể. Nhìn lên màn hình lớn nhé!":"Con vật đang chờ. Nó sẽ vào bể ngay khi nối được.");
-  }else{
-    admit(c,true);
-    toast("Con vật đã vào bể. Bấm Xem bể để thấy.");
+    msg=live?"Con vật của bé đang bơi lên màn hình lớn.":"Con vật đang chờ. Nó sẽ lên màn hình lớn ngay khi nối được.";
   }
+  location.hash="be";route();note(msg);
 });
 $("joinGo").addEventListener("click",function(){
   var code=$("joinCode").value.toUpperCase().replace(/[^A-Z0-9]/g,"");
@@ -493,7 +496,7 @@ $("joinGo").addEventListener("click",function(){
 /* ---------- Chuyển màn ---------- */
 function route(){
   var h=location.hash.replace("#","");
-  var v=CLIENT?"ve":h==="ve"?"ve":h==="be"?"be":(window.innerWidth<700?"ve":"be");
+  var v=h==="ve"?"ve":h==="be"?"be":(CLIENT||window.innerWidth<700?"ve":"be");
   document.body.dataset.view=v;
   if(v==="be")resize();
 }
@@ -504,8 +507,8 @@ setSpecies(0);route();
 /* ---------- Máy của bé: nối tới máy giữ bể ---------- */
 var peer=null,conn=null,outbox=[],dialTimer=0;
 function linkState(s){
-  var el=$("link");el.dataset.state=s;
-  el.textContent=s==="shared"?"Đã nối bể "+JOIN:s==="missing"?"Chưa thấy bể "+JOIN+". Kiểm tra mã và màn hình lớn":s==="local"?"Mất mạng, đang thử lại…":"Đang nối bể "+JOIN+"…";
+  var el=$("link"),st=$("status");el.dataset.state=s;st.dataset.state=s==="missing"?"local":s;
+  st.textContent=el.textContent=s==="shared"?"Đã nối bể "+JOIN:s==="missing"?"Chưa thấy bể "+JOIN+". Kiểm tra mã và màn hình lớn":s==="local"?"Mất mạng, đang thử lại…":"Đang nối bể "+JOIN+"…";
 }
 function flush(){
   if(!conn||!conn.open)return;
@@ -516,8 +519,13 @@ function dial(){
   if(conn&&conn.open)return;
   if(!peer||peer.destroyed){startClient();return;}
   if(peer.disconnected){try{peer.reconnect();}catch(e){}later();return;}
-  var c=peer.connect("bevechung-"+JOIN,{reliable:true,serialization:"json"});conn=c;
+  var c=peer.connect("bevechung-"+JOIN,{reliable:true});conn=c; // kiểu nhị phân mặc định tự chia nhỏ hình vẽ lớn
   c.on("open",function(){linkState("shared");flush();});
+  c.on("data",function(m){
+    if(!m)return;
+    if(m.t==="add"){var v=validCreature(m.c);if(v)admit(v,!m.old);}
+    else if(m.t==="wipe")clearTank();
+  });
   var gone=function(){if(conn===c){conn=null;linkState("connecting");later();}};
   c.on("close",gone);c.on("error",gone);
 }
@@ -555,6 +563,7 @@ function openHost(){
   p.on("open",function(){hostTries=0;try{localStorage.setItem("be-ve-chung:ma",roomCode);}catch(e){}setStatus("shared");showInvite();});
   p.on("connection",function(c){
     guests.set(c,0);guestCount();
+    c.on("open",function(){kept.forEach(function(k){try{c.send({t:"add",c:k,old:true});}catch(e){}});});
     c.on("data",function(m){
       if(!m||m.t!=="c"||!guests.has(c))return;
       var now=Date.now();if(now-guests.get(c)<1500)return;

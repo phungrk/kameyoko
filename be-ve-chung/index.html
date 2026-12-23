@@ -93,6 +93,8 @@ body[data-view="ve"] #draw{display:block}
 .zoom #zoomReset{font-size:.85rem;min-width:56px}
 .zoom #panBtn{font-size:.9rem;padding:0 12px}
 .zoom #panBtn[aria-pressed="true"]{background:var(--coral);border-color:var(--coral);color:var(--ink)}
+.photo-row{position:relative}
+.vh{position:absolute;left:0;top:0;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}
 .photo-tip{flex:1 1 180px;font-size:.85rem;color:var(--mist)}
 .zoom-tip{margin:-4px 0 0;font-size:.85rem;color:var(--mist)}
 #toast{position:absolute;inset:0;display:none;align-items:center;justify-content:center;padding:20px;text-align:center;background:rgba(10,74,102,.92);font-family:var(--display);font-weight:700;font-size:1.35rem;line-height:1.25}
@@ -136,8 +138,8 @@ body[data-mode="host"] .client-only{display:none}
     </div>
     <p class="zoom-tip">Một ngón tay để vẽ. Hai ngón tay để phóng to và kéo giấy. Hoặc bật Kéo giấy rồi kéo bằng một ngón.</p>
     <div class="row photo-row">
-      <button class="btn" id="photoBtn" type="button">Chụp hình vẽ trên giấy</button>
-      <input id="photo" type="file" accept="image/*" capture="environment" hidden>
+      <label class="btn" id="photoBtn" for="photo" tabindex="0" role="button">Chụp hình vẽ trên giấy</label>
+      <input id="photo" class="vh" type="file" accept="image/*" capture="environment" tabindex="-1">
       <span class="photo-tip">Vẽ trên giấy trắng, đầu con vật quay sang phải, chụp kín tờ giấy.</span>
     </div>
     <div class="row" id="colors" role="group" aria-label="Màu"></div>
@@ -660,6 +662,9 @@ function photoCreature(){ // gộp hình chụp với nét vẽ thêm thành m�
 }
 function scanFrame(now){
   if(!scan)return;
+  try{scanStep(now);}catch(e){if(scan){D.photo=scan.cut;scan=null;}try{redraw();}catch(_){}say("Quét xong. Con có thể vẽ thêm mắt, vây, rồi bấm Thả vào bể.");}
+}
+function scanStep(now){
   var t=now-scan.t0,k=clamp(t/scan.dur,0,1),y=PH*k,r=scan.rr;
   pc.setTransform(1,0,0,1,0,0);pc.clearRect(0,0,paper.width,paper.height);pc.setTransform(2,0,0,2,0,0);
   if(t<scan.dur){
@@ -683,19 +688,25 @@ function startScan(res){
     from:[rr[0]+res.box[0]*k,rr[1]+res.box[1]*k,res.box[2]*k,res.box[3]*k],to:fitRect(res.cut.width,res.cut.height,15)};
   say("Đang quét hình…");requestAnimationFrame(scanFrame);
 }
-$("photoBtn").addEventListener("click",function(){if(!scan)$("photo").click();});
-$("photo").addEventListener("change",function(){
-  var f=this.files&&this.files[0];this.value="";if(!f)return;
+// Nút chụp là một <label> gắn với ô chọn ảnh, để trình duyệt tự mở camera (không gọi click() bằng mã).
+// Sau mỗi lần chụp, ô chọn ảnh được thay bằng một ô mới tinh: iPhone có lúc không mở lại camera trên ô đã dùng.
+$("photoBtn").addEventListener("keydown",function(ev){if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();$("photo").click();}});
+function onPhoto(){
+  var input=this,f=input.files&&input.files[0];
+  var fresh=input.cloneNode(false);fresh.value="";fresh.addEventListener("change",onPhoto);input.parentNode.replaceChild(fresh,input);
+  if(!f)return;
+  if(scan){say("Đang quét hình trước. Chờ một chút rồi chụp lại nhé.");return;}
   var url=URL.createObjectURL(f),im=new Image();
   im.onload=function(){
     var res=null;try{res=processPhoto(im);}catch(e){}
     URL.revokeObjectURL(url);
     if(!res){say("Chưa thấy hình vẽ trong ảnh. Con chụp gần hơn, đủ sáng, và để tờ giấy kín khung hình nhé.");return;}
-    startScan(res);
+    try{startScan(res);}catch(e){scan=null;redraw();say("Chưa quét được hình này. Con chụp lại nhé.");}
   };
   im.onerror=function(){URL.revokeObjectURL(url);say("Không mở được ảnh này. Con chụp lại nhé.");};
   im.src=url;
-});
+}
+$("photo").addEventListener("change",onPhoto);
 
 var nameEl=$("kidName");
 try{var saved=localStorage.getItem("be-ve-chung:ten");if(saved)nameEl.value=saved.slice(0,14);}catch(e){}

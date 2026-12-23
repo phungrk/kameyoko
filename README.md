@@ -38,7 +38,7 @@ Chơi tại: https://phungrk.github.io/kameyoko/be-ve-chung/
 Lấy cảm hứng từ Sketch Aquarium của teamLab. Mỗi bé vẽ một con cá, sứa hoặc cua trên máy của mình rồi thả vào một bể chung trên màn hình lớn.
 
 1. Mở link trên máy nối với màn hình lớn (TV, máy chiếu). Trang hiện một mã QR và mã bể 4 ký tự.
-2. Mỗi bé quét mã QR bằng điện thoại hoặc tablet, vẽ rồi bấm **Thả vào bể**.
+2. Mỗi bé quét mã QR bằng điện thoại hoặc tablet, vẽ rồi bấm **Thả vào bể**. Bé cũng có thể vẽ trên giấy trắng rồi bấm **Chụp hình vẽ trên giấy**: trang tách nền giấy ngay trên máy của bé, chạy hiệu ứng quét, rồi biến hình vẽ thành con vật.
 3. Trên màn hình lớn: chạm vào con vật thì nó bơi đi, bấm **Cho ăn** thì cá và cua bơi đến ăn.
 
 Kết nối dùng PeerJS giống Chưởng Mực: máy giữ bể phải mở trang suốt buổi chơi. Bể giữ 40 con vật mới nhất và lưu trong trình duyệt của máy giữ bể, nên tải lại trang không mất. Muốn dùng máy chủ ghép nối riêng, đặt `window.BV_PEER_OPTS = { host, port, path, secure }` trước khi nạp game.

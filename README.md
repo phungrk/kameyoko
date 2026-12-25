@@ -43,6 +43,18 @@ Lấy cảm hứng từ Sketch Aquarium của teamLab. Mỗi bé vẽ một con 
 
 Kết nối dùng PeerJS giống Chưởng Mực: máy giữ bể phải mở trang suốt buổi chơi. Bể giữ 40 con vật mới nhất và lưu trong trình duyệt của máy giữ bể, nên tải lại trang không mất. Muốn dùng máy chủ ghép nối riêng, đặt `window.BV_PEER_OPTS = { host, port, path, secure }` trước khi nạp game.
 
+## Trường vẽ chung (game cho trẻ em)
+
+Chơi tại: https://phungrk.github.io/kameyoko/truong-ve-chung/
+
+Cùng cách chơi với Bể vẽ chung, đổi bể cá thành trường học. Bé vẽ học sinh, giáo viên, cây, bàn, ghế hoặc đồ ăn rồi cho vào một ngôi trường chung.
+
+- **Giờ học:** giáo viên viết bảng bằng chính hình các bé vẽ, học sinh ngồi vào bàn ghế, giơ tay trả lời.
+- **Ra chơi:** học sinh chơi đuổi bắt.
+- **Giờ ăn:** ra căng tin lấy món, ngồi ăn, uống nước.
+
+Ba giờ tự đổi, hoặc chạm vào cái trống để đổi ngay. Trường có sẵn hình mẫu; bé vẽ thêm hình nào thì hình mẫu loại đó bớt đi. Mỗi loại có giới hạn riêng (24 học sinh, 5 giáo viên, 9 cây, 10 bàn, 10 ghế, 10 đồ ăn), đầy thì hình cũ nhất của loại đó rời trường. Muốn dùng máy chủ ghép nối riêng, đặt `window.TV_PEER_OPTS`.
+
 ## Cấu trúc
 
 | File | Vai trò |
@@ -51,6 +63,7 @@ Kết nối dùng PeerJS giống Chưởng Mực: máy giữ bể phải mở tr
 | `peerjs.min.js` | Thư viện PeerJS 1.5.4 (giấy phép MIT, xem `LICENSE-peerjs.txt`) |
 | `be-ve-chung/index.html` | Game Bể vẽ chung |
 | `be-ve-chung/qrcode.js` | Thư viện qrcode-generator 1.4.4 (giấy phép MIT, xem `LICENSE-qrcode-generator.txt`) |
+| `truong-ve-chung/index.html` | Game Trường vẽ chung (dùng chung `be-ve-chung/qrcode.js`) |
 | `.nojekyll` | Báo GitHub Pages phục vụ file nguyên trạng |
 
 Muốn dùng máy chủ ghép nối riêng, đặt `window.CM_PEER_OPTS = { host, port, path, secure }` trước khi nạp game.

@@ -981,10 +981,10 @@ $("clear").addEventListener("click",function(){D.strokes=[];D.points=0;D.photo=n
 /* ---------- Chụp hình vẽ trên giấy: tách nền giấy, rồi chạy hiệu ứng quét ---------- */
 function mk(w,h){var c=document.createElement("canvas");c.width=w;c.height=h;return c;}
 function fitRect(w,h,pad){var k=Math.min((PW-pad*2)/w,(PH-pad*2)/h);return [(PW-w*k)/2,(PH-h*k)/2,w*k,h*k];}
-function processPhoto(im){
-  var k=Math.min(1,480/Math.max(im.naturalWidth,im.naturalHeight)),w=Math.round(im.naturalWidth*k),h=Math.round(im.naturalHeight*k);
+function processPhoto(im,crop){ // crop: chỉ xét một phần ảnh, dùng khi tờ giấy nằm nhỏ giữa mặt bàn
+  var src=crop||[0,0,im.naturalWidth,im.naturalHeight],k=Math.min(1,480/Math.max(src[2],src[3])),w=Math.round(src[2]*k),h=Math.round(src[3]*k);
   if(w<40||h<40)return null;
-  var raw=mk(w,h),rc=raw.getContext("2d");rc.drawImage(im,0,0,w,h);
+  var raw=mk(w,h),rc=raw.getContext("2d");rc.drawImage(im,src[0],src[1],src[2],src[3],0,0,w,h);
   var px=rc.getImageData(0,0,w,h).data,i,x,y,c,gx,gy;
   // 1) Ước lượng màu giấy quanh từng vùng (giấy sáng hơn nét vẽ), để bóng đổ và ánh sáng lệch không bị coi là nét vẽ.
   var cs=16,gw=Math.ceil(w/cs),gh=Math.ceil(h/cs),bg=new Float32Array(gw*gh*3),buf=[];
@@ -1042,32 +1042,99 @@ function processPhoto(im){
       var a=clamp((d-0.09)/0.12,0,1);a=a*a*(3-2*a);o[i+3]=a*255;if(a>0.15)mask[y*w+x]=1;
     }
   }
-  // 3) Bỏ đốm nhỏ và mảng dính mép ảnh (mép bàn, mép giấy). Giữ lại phần hình vẽ.
-  var lab=new Int32Array(w*h),stack=new Int32Array(w*h),comps=[],total=0;
-  for(i=0;i<w*h;i++){
-    if(!mask[i]||lab[i])continue;
-    var id=comps.length+1,sp=0,size=0,edge=false;stack[sp++]=i;lab[i]=id;
-    while(sp){var q=stack[--sp],qx=q%w,qy=(q-qx)/w;size++;
-      if(qx===0||qy===0||qx===w-1||qy===h-1)edge=true;
-      if(qx>0&&mask[q-1]&&!lab[q-1]){lab[q-1]=id;stack[sp++]=q-1;}
-      if(qx<w-1&&mask[q+1]&&!lab[q+1]){lab[q+1]=id;stack[sp++]=q+1;}
-      if(qy>0&&mask[q-w]&&!lab[q-w]){lab[q-w]=id;stack[sp++]=q-w;}
-      if(qy<h-1&&mask[q+w]&&!lab[q+w]){lab[q+w]=id;stack[sp++]=q+w;}}
-    comps.push({size:size,edge:edge,keep:size>=25&&!edge});if(size>=25&&!edge)total+=size;
+  // 3) Tìm tờ giấy: mảng màu giấy liền nhau lớn nhất, lấy bao lồi. Mọi thứ ngoài tờ giấy (bàn, tay cầm) bị bỏ.
+  //    Nhờ vậy hình vẽ sát mép giấy không còn bị dính vào vùng tối bên ngoài.
+  var lab=new Int32Array(w*h),stack=new Int32Array(w*h);
+  function label(src,val){ // gom các điểm liền nhau thành từng mảng
+    var list=[];lab.fill(0);
+    for(var i0=0;i0<w*h;i0++){
+      if(src[i0]!==val||lab[i0])continue;
+      var id=list.length+1,sp=0,k={size:0,x0:w,y0:h,x1:0,y1:0,id:id};stack[sp++]=i0;lab[i0]=id;
+      while(sp){var q=stack[--sp],qx=q%w,qy=(q-qx)/w;k.size++;
+        if(qx<k.x0)k.x0=qx;if(qx>k.x1)k.x1=qx;if(qy<k.y0)k.y0=qy;if(qy>k.y1)k.y1=qy;
+        if(qx>0&&src[q-1]===val&&!lab[q-1]){lab[q-1]=id;stack[sp++]=q-1;}
+        if(qx<w-1&&src[q+1]===val&&!lab[q+1]){lab[q+1]=id;stack[sp++]=q+1;}
+        if(qy>0&&src[q-w]===val&&!lab[q-w]){lab[q-w]=id;stack[sp++]=q-w;}
+        if(qy<h-1&&src[q+w]===val&&!lab[q+w]){lab[q+w]=id;stack[sp++]=q+w;}}
+      list.push(k);
+    }
+    return list;
   }
-  if(total<w*h*0.004){total=0;comps.forEach(function(k){k.keep=k.size>=25;if(k.keep)total+=k.size;});} // hình vẽ chạm mép ảnh: giữ cả
+  var lo=new Float32Array(h).fill(0),hi=new Float32Array(h).fill(w-1),sheet=null;
+  var pap=label(mask,0);pap.forEach(function(k){if(!sheet||k.size>sheet.size)sheet=k;}); // hình vẽ cao kín giấy có thể chia tờ giấy thành nhiều mảng: gộp các mảng lớn
+  if(sheet&&sheet.size>w*h*0.2){
+    var pts=[];
+    for(y=0;y<h;y++){var a0=-1,a1=-1;for(x=0;x<w;x++)if(lab[y*w+x]&&pap[lab[y*w+x]-1].size>=sheet.size*.15){if(a0<0)a0=x;a1=x;}if(a0>=0){pts.push([a0,y]);if(a1>a0)pts.push([a1,y]);}}
+    pts.sort(function(p,q){return p[0]-q[0]||p[1]-q[1];});
+    var half=function(arr){var s=[];arr.forEach(function(p){while(s.length>1&&(s[s.length-1][0]-s[s.length-2][0])*(p[1]-s[s.length-2][1])-(s[s.length-1][1]-s[s.length-2][1])*(p[0]-s[s.length-2][0])<=0)s.pop();s.push(p);});s.pop();return s;};
+    var hull=half(pts).concat(half(pts.slice().reverse()));
+    lo.fill(1e9);hi.fill(-1e9);
+    hull.forEach(function(p,n){var q=hull[(n+1)%hull.length],s=p[1]<q[1]?p:q,t=p[1]<q[1]?q:p;
+      for(var yy=s[1];yy<=t[1];yy++){var xx=t[1]===s[1]?null:s[0]+(t[0]-s[0])*(yy-s[1])/(t[1]-s[1]);
+        lo[yy]=Math.min(lo[yy],xx===null?Math.min(s[0],t[0]):xx);hi[yy]=Math.max(hi[yy],xx===null?Math.max(s[0],t[0]):xx);}});
+  }
+  var ins=Math.max(2,Math.round(Math.max(w,h)*0.006)); // lùi vào một chút để bỏ viền tối của mép giấy
+  function onSheet(xx,yy,m){
+    var ya=Math.max(0,yy-m),yb=Math.min(h-1,yy+m),xa=Math.max(0,xx-m),xb=Math.min(w-1,xx+m);
+    return xa>=lo[yy]-.5&&xb<=hi[yy]+.5&&xx>=lo[ya]-.5&&xx<=hi[ya]+.5&&xx>=lo[yb]-.5&&xx<=hi[yb]+.5;
+  }
+  for(y=0;y<h;y++)for(x=0;x<w;x++)if(mask[y*w+x]&&!onSheet(x,y,ins))mask[y*w+x]=0;
+  function brightSheet(){ // ngưỡng Otsu trên độ sáng, lấy phần sáng của ảnh
+    var hist=new Float64Array(256),sum=0,n=w*h,lum=new Uint8Array(n),j,wb=0,sb=0,bv=-1,th=128;
+    for(j=0;j<n;j++){lum[j]=(px[j*4]*3+px[j*4+1]*6+px[j*4+2])/10;hist[lum[j]]++;sum+=lum[j];}
+    for(j=0;j<256;j++){wb+=hist[j];sb+=j*hist[j];if(!wb||wb===n)continue;var df=sb/wb-(sum-sb)/(n-wb),v=wb*(n-wb)*df*df;if(v>bv){bv=v;th=j;}}
+    var top=0,b=[w,h,0,0],ls=label(lum.map(function(v){return v>th?1:0;}),1);ls.forEach(function(q){top=Math.max(top,q.size);});
+    if(top<n*.03)return null;
+    ls.forEach(function(q){if(q.size>=top*.15)b=[Math.min(b[0],q.x0),Math.min(b[1],q.y0),Math.max(b[2],q.x1),Math.max(b[3],q.y1)];}); // nhân vật có thể chia tờ giấy làm hai
+    return [src[0]+b[0]/k,src[1]+b[1]/k,(b[2]-b[0]+1)/k,(b[3]-b[1]+1)/k];
+  }
+  // 4) Chọn nhân vật chính: mảng lớn và gần giữa nhất. Chữ và hình trang trí đứng riêng bên cạnh bị bỏ.
+  var comps=label(mask,1),main=null,best=0,total=0;
+  comps.forEach(function(k){
+    if(k.size<25)return;
+    var cx=((k.x0+k.x1)/2/w-.5)*2,cy=((k.y0+k.y1)/2/h-.5)*2,s=Math.sqrt(k.size*(k.x1-k.x0+1)*(k.y1-k.y0+1))*(1-.45*Math.min(1,Math.hypot(cx,cy)));
+    if(s>best){best=s;main=k;}
+  });
+  if(!main)return null;
+  if((main.x0<=ins)+(main.y0<=ins)+(main.x1>=w-1-ins)+(main.y1>=h-1-ins)>=3){ // "hình" chạm gần hết các mép ảnh: đó là mặt bàn. Tìm tờ giấy sáng rồi quét lại trong đó
+    var bright=crop?null:brightSheet();
+    return bright?processPhoto(im,bright):null;
+  }
+  var ml=Math.max(main.x1-main.x0,main.y1-main.y0)+1;
+  var dist=new Int32Array(w*h),near=new Uint8Array(w*h),ink=new Uint8Array(w*h);
+  function spread(from,to,r){ // nở vùng "from" ra r bước; dist là khoảng cách tới vùng đó
+    var qh=0,qt=0;for(var j=0;j<w*h;j++){dist[j]=from[j]?0:-1;to[j]=from[j]?1:0;if(from[j])stack[qt++]=j;}
+    function step(j,n){if(dist[j]<0){dist[j]=n;to[j]=1;stack[qt++]=j;}}
+    while(qh<qt){var c0=stack[qh++],jx=c0%w,jy=(c0-jx)/w,n=dist[c0]+1;if(n>r)continue;
+      if(jx>0)step(c0-1,n);if(jx<w-1)step(c0+1,n);if(jy>0)step(c0-w,n);if(jy<h-1)step(c0+w,n);}
+  }
+  for(i=0;i<w*h;i++)if(lab[i]===main.id)ink[i]=1;
+  spread(ink,near,Math.ceil(ml*.12));
+  var rim=ins+Math.round(Math.max(w,h)*.02);
+  comps.forEach(function(k){k.d=1e9;k.rim=k.y0<=rim||k.y1>=h-1-rim||k.x0<=rim||k.x1>=w-1-rim;}); // rim: sát mép ảnh hoặc mép giấy, thường là lỗ gáy sổ, vết bẩn
+  for(i=0;i<w*h;i++)if(lab[i]&&dist[i]>=0){var kk=comps[lab[i]-1];if(dist[i]<kk.d)kk.d=dist[i];if(!kk.rim&&!onSheet(i%w,(i-i%w)/w,rim))kk.rim=true;}
+  comps.forEach(function(k){ // giữ các nét rời thuộc về nhân vật: nằm lọt trong hình, sát hình, hoặc ngay trên/dưới hình (khói của tô phở)
+    var inX=k.x0>=main.x0&&k.x1<=main.x1,inside=inX&&k.y0>=main.y0&&k.y1<=main.y1;
+    k.keep=k===main||(k.size>=8&&inside)||(k.size>=25&&!k.rim&&((inX&&k.d<=ml*.12)||k.d<=ml*.015||(k.size>=main.size*.3&&k.d<=ml*.06)));
+    if(k.keep)total+=k.size;
+  });
   if(total<w*h*0.004||total>w*h*0.9)return null;
-  // Loang từ mép ảnh qua vùng không phải nét vẽ, để biết đâu là giấy bên ngoài hình.
-  var out=new Uint8Array(w*h),sp2=0;
-  function seed(j){if(!out[j]&&!(lab[j]&&comps[lab[j]-1].keep)){out[j]=1;stack[sp2++]=j;}}
+  // 5) Đâu là giấy bên ngoài hình. Nét viền hở vài điểm ảnh vẫn được coi là kín: làm nét dày lên trước khi loang, rồi trả lại phần đã dày.
+  var R=Math.max(2,Math.round(ml*.011)),wall=new Uint8Array(w*h),out=new Uint8Array(w*h);
+  for(i=0;i<w*h;i++)ink[i]=lab[i]&&comps[lab[i]-1].keep?1:0;
+  spread(ink,wall,R);
+  var sp2=0,sea=new Uint8Array(w*h);
+  function seed(j){if(!sea[j]&&!wall[j]){sea[j]=1;stack[sp2++]=j;}}
   for(x=0;x<w;x++){seed(x);seed((h-1)*w+x);}
   for(y=0;y<h;y++){seed(y*w);seed(y*w+w-1);}
   while(sp2){var q2=stack[--sp2],q2x=q2%w,q2y=(q2-q2x)/w;
     if(q2x>0)seed(q2-1);if(q2x<w-1)seed(q2+1);if(q2y>0)seed(q2-w);if(q2y<h-1)seed(q2+w);}
+  spread(sea,out,R+1);
   var bx0=w,by0=h,bx1=0,by1=0;
   for(y=0;y<h;y++)for(x=0;x<w;x++){i=y*w+x;
-    if(lab[i]&&comps[lab[i]-1].keep){if(x<bx0)bx0=x;if(x>bx1)bx1=x;if(y<by0)by0=y;if(y>by1)by1=y;}
-    else o[i*4+3]=out[i]?0:255;}   // giấy bên ngoài thì trong suốt; giấy nằm kín trong nét vẽ thì giữ màu giấy, để hình không bị thủng
+    if(ink[i]){if(!(x&&out[i-1]||x<w-1&&out[i+1]||y&&out[i-w]||y<h-1&&out[i+w]))o[i*4+3]=255; // chỉ viền ngoài mới được mờ, màu da nhạt bên trong không bị thủng
+      if(x<bx0)bx0=x;if(x>bx1)bx1=x;if(y<by0)by0=y;if(y>by1)by1=y;}
+    else{if(lab[i]){o[i*4]=o[i*4+1]=o[i*4+2]=255;}o[i*4+3]=out[i]?0:255;}}   // giấy bên ngoài thì trong suốt; giấy nằm trong hình thì giữ màu giấy
   fc.putImageData(od,0,0);
   bx0=Math.max(0,bx0-2);by0=Math.max(0,by0-2);bx1=Math.min(w-1,bx1+2);by1=Math.min(h-1,by1+2);
   var cw=bx1-bx0+1,ch=by1-by0+1;if(cw<8||ch<8)return null;
